@@ -8,8 +8,11 @@ import 'package:image_picker/image_picker.dart';
 
 import 'data/daily_mistake_widget.dart';
 import 'data/mistake_store.dart';
+import 'data/practice_store.dart';
+import 'features/practice/practice_screen.dart';
 import 'models/mistake_class.dart';
 import 'models/mistake.dart';
+import 'services/question_generation_service.dart';
 
 const _background = Color(0xFF000000);
 const _surface = Color(0xFF0D0D0D);
@@ -24,16 +27,47 @@ Future<void> main() async {
   await Hive.initFlutter();
   final box = await Hive.openBox<Map>('mistakes');
   final classesBox = await Hive.openBox<Map>('classes');
+  final questionsBox = await Hive.openBox<Map>('questions');
+  final attemptsBox = await Hive.openBox<Map>('attempts');
   final store = MistakeStore(box, classesBox);
+  final practiceStore = PracticeStore(questionsBox, attemptsBox);
   await store.initialize();
+  await practiceStore.initialize();
   await store.refreshDueReviews();
-  runApp(MistakeLogApp(store: store));
+  runApp(
+    MistakeLogApp(
+      store: store,
+      practiceStore: practiceStore,
+      questionGenerator: _createQuestionGenerator(),
+    ),
+  );
+}
+
+QuestionGenerator _createQuestionGenerator() {
+  const mode = String.fromEnvironment(
+    'AI_GENERATION_MODE',
+    defaultValue: 'proxy',
+  );
+  return switch (mode) {
+    'mock' => const FakeQuestionGenerator(),
+    'proxy' => QuestionGenerationService.fromEnvironment(),
+    _ => throw StateError(
+      'AI_GENERATION_MODE must be either "proxy" or "mock".',
+    ),
+  };
 }
 
 class MistakeLogApp extends StatelessWidget {
-  const MistakeLogApp({super.key, required this.store});
+  const MistakeLogApp({
+    super.key,
+    required this.store,
+    required this.practiceStore,
+    required this.questionGenerator,
+  });
 
   final MistakeStore store;
+  final PracticeStore practiceStore;
+  final QuestionGenerator questionGenerator;
 
   @override
   Widget build(BuildContext context) {
@@ -70,19 +104,34 @@ class MistakeLogApp extends StatelessWidget {
           ),
         ),
       ),
-      home: MistakeLogScreen(store: store),
+      home: MistakeLogScreen(
+        store: store,
+        practiceStore: practiceStore,
+        questionGenerator: questionGenerator,
+      ),
       onUnknownRoute: (settings) => MaterialPageRoute<void>(
         settings: settings,
-        builder: (_) => MistakeLogScreen(store: store),
+        builder: (_) => MistakeLogScreen(
+          store: store,
+          practiceStore: practiceStore,
+          questionGenerator: questionGenerator,
+        ),
       ),
     );
   }
 }
 
 class MistakeLogScreen extends StatefulWidget {
-  const MistakeLogScreen({super.key, required this.store});
+  const MistakeLogScreen({
+    super.key,
+    required this.store,
+    required this.practiceStore,
+    required this.questionGenerator,
+  });
 
   final MistakeStore store;
+  final PracticeStore practiceStore;
+  final QuestionGenerator questionGenerator;
 
   @override
   State<MistakeLogScreen> createState() => _MistakeLogScreenState();
@@ -221,6 +270,19 @@ class _MistakeLogScreenState extends State<MistakeLogScreen>
     }
   }
 
+  Future<void> _openPractice() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => PracticeScreen(
+          classes: widget.store.classes,
+          store: widget.practiceStore,
+          questionGenerator: widget.questionGenerator,
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   Future<void> _openAddMistake() => _openMistakeEditor();
 
   @override
@@ -269,6 +331,7 @@ class _MistakeLogScreenState extends State<MistakeLogScreen>
                           _Header(
                             onAdd: _openAddMistake,
                             onManageClasses: _openManageClasses,
+                            onPractice: _openPractice,
                           ),
                           const SizedBox(height: 28),
                           _LogToolbar(
@@ -345,10 +408,15 @@ class _MistakeLogScreenState extends State<MistakeLogScreen>
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.onAdd, required this.onManageClasses});
+  const _Header({
+    required this.onAdd,
+    required this.onManageClasses,
+    required this.onPractice,
+  });
 
   final VoidCallback onAdd;
   final VoidCallback onManageClasses;
+  final VoidCallback onPractice;
 
   @override
   Widget build(BuildContext context) {
@@ -373,6 +441,22 @@ class _Header extends StatelessWidget {
               onPressed: onManageClasses,
               icon: const Icon(Icons.tune_rounded),
               color: _muted,
+            ),
+            OutlinedButton.icon(
+              key: const ValueKey('practice-button'),
+              onPressed: onPractice,
+              icon: const Icon(Icons.school_outlined, size: 18),
+              label: iconOnly
+                  ? const SizedBox.shrink()
+                  : const Text('Practice'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _text,
+                side: const BorderSide(color: _line),
+                padding: EdgeInsets.symmetric(
+                  horizontal: iconOnly ? 12 : 14,
+                  vertical: 14,
+                ),
+              ),
             ),
             FilledButton.icon(
               key: const ValueKey('add-mistake-button'),
