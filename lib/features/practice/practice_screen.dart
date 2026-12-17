@@ -1,428 +1,861 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 
-import '../../data/practice_store.dart';
-import '../../models/attempt.dart';
-import '../../models/mistake_class.dart';
+import '../../app/app_scope.dart';
+import '../../app/app_theme.dart';
+import '../../app/widgets.dart';
+import '../../core/formatting.dart';
+import '../../domain/mastery.dart';
+import '../../domain/practice_queue.dart';
+import '../../models/practice_session.dart';
 import '../../models/question.dart';
-import '../../services/grading_service.dart';
-import '../../services/question_generation_service.dart';
+import 'practice_session_screen.dart';
 import 'question_generation_screen.dart';
 
-const _practiceSurface = Color(0xFF0D0D0D);
-const _practiceLine = Color(0xFF242426);
-const _practiceText = Color(0xFFF5F5F7);
-const _practiceMuted = Color(0xFF98989D);
-
 class PracticeScreen extends StatefulWidget {
-  const PracticeScreen({
-    super.key,
-    required this.classes,
-    required this.store,
-    required this.questionGenerator,
-  });
+  const PracticeScreen({super.key, required this.services, this.request});
 
-  final List<MistakeClass> classes;
-  final PracticeStore store;
-  final QuestionGenerator questionGenerator;
+  final AppServices services;
+  final PracticeRequest? request;
 
   @override
   State<PracticeScreen> createState() => _PracticeScreenState();
 }
 
 class _PracticeScreenState extends State<PracticeScreen> {
-  final _gradingService = const GradingService();
-  final _answerController = TextEditingController();
-  final _stopwatch = Stopwatch();
-  String? _selectedClassId;
-  int _questionIndex = 0;
-  int? _selectedOption;
-  final Set<int> _selectedOptions = {};
-  GradingResult? _result;
-  String? _saveError;
-  bool _saving = false;
+  static const _calculator = MasteryCalculator();
+
+  PracticeMode _mode = PracticeMode.due;
+  String? _subjectId;
+  String? _topic;
+  int _limit = 10;
+
+  AppServices get _services => widget.services;
 
   @override
   void initState() {
     super.initState();
-    final classesWithQuestions = widget.store.questions
-        .map((question) => question.classId)
-        .toSet();
-    _selectedClassId = widget.classes
-        .where((entry) => classesWithQuestions.contains(entry.id))
-        .map((entry) => entry.id)
-        .firstOrNull;
-    _selectedClassId ??= widget.classes.firstOrNull?.id;
-    _stopwatch.start();
+    _applyRequest(widget.request);
   }
 
   @override
-  void dispose() {
-    _stopwatch.stop();
-    _answerController.dispose();
-    super.dispose();
-  }
-
-  List<Question> get _questions {
-    final classId = _selectedClassId;
-    return classId == null ? const [] : widget.store.questionsForClass(classId);
-  }
-
-  Question? get _question => _questions.isEmpty
-      ? null
-      : _questions[_questionIndex % _questions.length];
-
-  void _selectClass(String? classId) {
-    if (_saving || classId == null || classId == _selectedClassId) return;
-    setState(() {
-      _selectedClassId = classId;
-      _questionIndex = 0;
-      _clearAnswer();
-    });
-  }
-
-  void _clearAnswer() {
-    _selectedOption = null;
-    _selectedOptions.clear();
-    _answerController.clear();
-    _result = null;
-    _saveError = null;
-    _saving = false;
-    _stopwatch
-      ..reset()
-      ..start();
-  }
-
-  dynamic _userAnswer(Question question) => switch (question.type) {
-    QuestionType.mcq => _selectedOption,
-    QuestionType.multipleSelect => _selectedOptions.toList()..sort(),
-    QuestionType.numerical ||
-    QuestionType.shortAnswer => _answerController.text,
-  };
-
-  Future<void> _submit(Question question) async {
-    if (_saving || _result != null) return;
-    final userAnswer = _userAnswer(question);
-    final result = _gradingService.grade(question, userAnswer);
-    setState(() {
-      _saving = true;
-      _saveError = null;
-    });
-    try {
-      final now = DateTime.now();
-      await widget.store.saveAttempt(
-        Attempt(
-          id: '${now.microsecondsSinceEpoch}-${Random().nextInt(1 << 32)}',
-          questionId: question.id,
-          classId: question.classId,
-          conceptName: question.conceptName,
-          userAnswer: userAnswer,
-          isCorrect: result.isCorrect,
-          timeSpentSeconds: _stopwatch.elapsed.inSeconds,
-          attemptedAt: now,
-        ),
-      );
-      if (!mounted) return;
+  void didUpdateWidget(covariant PracticeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final request = widget.request;
+    if (request != null && request.nonce != oldWidget.request?.nonce) {
       setState(() {
-        _result = result;
-        _saving = false;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _saveError = 'Your attempt could not be saved: $error';
+        _mode = request.mode ?? _mode;
+        _subjectId = request.subjectId;
+        _topic = request.topic;
       });
     }
   }
 
-  void _nextQuestion() {
-    if (_questions.isEmpty) return;
-    setState(() {
-      _questionIndex = (_questionIndex + 1) % _questions.length;
-      _clearAnswer();
-    });
+  void _applyRequest(PracticeRequest? request) {
+    if (request == null) return;
+    _mode = request.mode ?? _mode;
+    _subjectId = request.subjectId;
+    _topic = request.topic;
   }
 
   Future<void> _openGeneration() async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => QuestionGenerationScreen(
-          classes: widget.classes,
-          store: widget.store,
-          generator: widget.questionGenerator,
-          initialClassId: _selectedClassId,
+          classes: _services.mistakeStore.classes,
+          store: _services.practiceStore,
+          generator: _services.questionGenerator,
+          initialClassId: _subjectId,
         ),
       ),
     );
     if (mounted && saved == true) {
-      setState(() {
-        _questionIndex = 0;
-        _clearAnswer();
-      });
+      showSnack(context, 'Generated questions saved to your bank.');
+    }
+  }
+
+  Future<void> _startSession(List<dynamic> queue) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => PracticeSessionScreen(
+          services: _services,
+          items: queue.cast(),
+          mode: _mode,
+          subjectId: _subjectId,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openQuestionBank() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _QuestionBankSheet(services: _services),
+    );
+  }
+
+  String _sessionModeLabel(String mode) => switch (mode) {
+    'due' => 'Due review',
+    'weak' => 'Weak areas',
+    'all' => 'All questions',
+    _ => mode,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final services = _services;
+    final store = services.mistakeStore;
+    final practiceStore = services.practiceStore;
+    final listenable = Listenable.merge([
+      store.changes,
+      store.classesChanges,
+      practiceStore.questionsChanges,
+      practiceStore.attemptsChanges,
+      if (practiceStore.sessionsChanges != null) practiceStore.sessionsChanges!,
+    ]);
+
+    return ListenableBuilder(
+      listenable: listenable,
+      builder: (context, _) {
+        final theme = Theme.of(context);
+        final colors = AppColors.of(context);
+        final classes = store.classes;
+        final subjectNames = {
+          for (final subject in classes) subject.id: subject.name,
+        };
+        final subjectId =
+            _subjectId != null &&
+                classes.any((subject) => subject.id == _subjectId)
+            ? _subjectId
+            : null;
+        final items = services.practiceItems;
+        final attempts = practiceStore.attempts;
+        final now = DateTime.now();
+        final snapshots = _calculator.snapshotsByQuestion(attempts, now: now);
+        final topic = (_topic?.trim().isEmpty ?? true) ? null : _topic!.trim();
+
+        int countFor(PracticeMode mode) => PracticeQueueBuilder.countFor(
+          items: items,
+          attempts: attempts,
+          mode: mode,
+          subjectId: subjectId,
+          topic: topic,
+          now: now,
+        );
+
+        final totalForMode = countFor(_mode);
+        final queue = PracticeQueueBuilder.build(
+          items: items,
+          attempts: attempts,
+          mode: _mode,
+          subjectId: subjectId,
+          topic: topic,
+          limit: _limit == 0 ? null : _limit,
+          now: now,
+        );
+        final hasAnyItems = items.any((item) => !item.archived);
+        final sessions = practiceStore.sessions.take(3).toList();
+        final questions = practiceStore.questions;
+
+        return ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            PageWidth(
+              maxWidth: 1000,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Practice',
+                              style: theme.textTheme.headlineMedium,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Review due questions, weak areas, or everything.',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      OutlinedButton.icon(
+                        key: const ValueKey('practice-generate-button'),
+                        onPressed: _openGeneration,
+                        icon: const Icon(Icons.auto_awesome_outlined, size: 17),
+                        label: const Text('Generate'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  Text('Study mode', style: theme.textTheme.labelMedium),
+                  const SizedBox(height: 8),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cards = [
+                        for (final mode in PracticeMode.values)
+                          _ModeCard(
+                            mode: mode,
+                            count: countFor(mode),
+                            selected: _mode == mode,
+                            onTap: () => setState(() => _mode = mode),
+                          ),
+                      ];
+                      if (constraints.maxWidth >= 760) {
+                        return IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < cards.length; i++) ...[
+                                if (i > 0) const SizedBox(width: 10),
+                                Expanded(child: cards[i]),
+                              ],
+                            ],
+                          ),
+                        );
+                      }
+                      return Column(
+                        children: [
+                          for (var i = 0; i < cards.length; i++) ...[
+                            if (i > 0) const SizedBox(height: 8),
+                            cards[i],
+                          ],
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  SurfaceCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final subjectField =
+                                DropdownButtonFormField<String>(
+                                  key: ValueKey(
+                                    'practice-subject-${subjectId ?? 'all'}',
+                                  ),
+                                  initialValue: subjectId ?? '',
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Subject',
+                                  ),
+                                  items: [
+                                    const DropdownMenuItem(
+                                      value: '',
+                                      child: Text('All subjects'),
+                                    ),
+                                    for (final subject in classes)
+                                      DropdownMenuItem(
+                                        value: subject.id,
+                                        child: Text(subject.name),
+                                      ),
+                                  ],
+                                  onChanged: (value) => setState(
+                                    () => _subjectId =
+                                        value == null || value.isEmpty
+                                        ? null
+                                        : value,
+                                  ),
+                                );
+                            final sizeField = Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Session size',
+                                  style: theme.textTheme.labelMedium,
+                                ),
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 7,
+                                  runSpacing: 6,
+                                  children: [
+                                    for (final option in const [
+                                      (10, '10'),
+                                      (20, '20'),
+                                      (0, 'All'),
+                                    ])
+                                      ChoiceChip(
+                                        key: ValueKey(
+                                          'practice-limit-${option.$1}',
+                                        ),
+                                        label: Text(option.$2),
+                                        selected: _limit == option.$1,
+                                        showCheckmark: false,
+                                        onSelected: (_) =>
+                                            setState(() => _limit = option.$1),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            );
+                            if (constraints.maxWidth < 560) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  subjectField,
+                                  const SizedBox(height: 14),
+                                  sizeField,
+                                ],
+                              );
+                            }
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Expanded(child: subjectField),
+                                const SizedBox(width: 18),
+                                sizeField,
+                              ],
+                            );
+                          },
+                        ),
+                        if (topic != null) ...[
+                          const SizedBox(height: 12),
+                          InputChip(
+                            key: const ValueKey('practice-topic-chip'),
+                            label: Text('Topic: $topic'),
+                            onDeleted: () => setState(() => _topic = null),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SurfaceCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SectionHeader(
+                          title: 'Session preview',
+                          subtitle: _mode.description,
+                          trailing: totalForMode > 0
+                              ? Pill(
+                                  label: '$totalForMode available',
+                                  color: colors.accent,
+                                )
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        if (queue.isEmpty)
+                          hasAnyItems
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _emptyQueueMessage(),
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        if (_mode != PracticeMode.all)
+                                          OutlinedButton(
+                                            key: const ValueKey(
+                                              'practice-review-all-button',
+                                            ),
+                                            onPressed: () => setState(
+                                              () => _mode = PracticeMode.all,
+                                            ),
+                                            child: const Text(
+                                              'Review all questions instead',
+                                            ),
+                                          ),
+                                        if (subjectId != null)
+                                          OutlinedButton(
+                                            onPressed: () => setState(
+                                              () => _subjectId = null,
+                                            ),
+                                            child: const Text(
+                                              'Show all subjects',
+                                            ),
+                                          ),
+                                        if (topic != null)
+                                          OutlinedButton(
+                                            onPressed: () =>
+                                                setState(() => _topic = null),
+                                            child: const Text(
+                                              'Show all topics',
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                )
+                              : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Nothing to practice yet. Add a mistake to '
+                                      'the library or generate practice questions.',
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    OutlinedButton.icon(
+                                      key: const ValueKey(
+                                        'practice-empty-generate-button',
+                                      ),
+                                      onPressed: _openGeneration,
+                                      icon: const Icon(
+                                        Icons.auto_awesome_outlined,
+                                        size: 17,
+                                      ),
+                                      label: const Text('Generate questions'),
+                                    ),
+                                  ],
+                                )
+                        else ...[
+                          for (var i = 0; i < queue.length && i < 6; i++)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: _QueueRow(
+                                number: i + 1,
+                                topic: queue[i].displayTopic,
+                                subjectName:
+                                    subjectNames[queue[i].subjectId] ??
+                                    'Unassigned',
+                                typeLabel: queue[i].isSelfAssessed
+                                    ? 'Self-check'
+                                    : queue[i].type.label,
+                                status:
+                                    snapshots[queue[i].id]?.status ??
+                                    MasteryStatus.fresh,
+                              ),
+                            ),
+                          if (queue.length > 6)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Text(
+                                '+ ${queue.length - 6} more in this session',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ),
+                          if (totalForMode > queue.length)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Text(
+                                'Top ${queue.length} of $totalForMode by review '
+                                'priority. Choose a larger session size to '
+                                'include more.',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ),
+                          const SizedBox(height: 4),
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              key: const ValueKey('start-session-button'),
+                              onPressed: () => _startSession(queue),
+                              icon: const Icon(
+                                Icons.play_arrow_rounded,
+                                size: 19,
+                              ),
+                              label: Text('Start session (${queue.length})'),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (sessions.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    SurfaceCard(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SectionHeader(
+                            title: 'Recent sessions',
+                            subtitle: 'Your last few practice rounds.',
+                          ),
+                          const SizedBox(height: 10),
+                          for (final session in sessions)
+                            _RecentSessionRow(
+                              session: session,
+                              modeLabel: _sessionModeLabel(session.mode),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  SurfaceCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SectionHeader(
+                          title: 'Question bank',
+                          subtitle: questions.isEmpty
+                              ? 'Generated questions you save will appear here and join your practice queue.'
+                              : '${questions.length} generated '
+                                    '${questions.length == 1 ? 'question' : 'questions'} saved.',
+                          trailing: questions.isEmpty
+                              ? null
+                              : OutlinedButton(
+                                  key: const ValueKey(
+                                    'manage-question-bank-button',
+                                  ),
+                                  onPressed: _openQuestionBank,
+                                  child: const Text('Manage'),
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  String _emptyQueueMessage() {
+    final subjectSuffix = _subjectId == null
+        ? ''
+        : ' for ${_services.mistakeStore.classNameFor(_subjectId!)}';
+    switch (_mode) {
+      case PracticeMode.due:
+        return 'Nothing is due$subjectSuffix right now. Review all questions '
+            'for extra practice, or come back when the next review is due.';
+      case PracticeMode.weak:
+        return 'No weak areas$subjectSuffix yet. Weak areas appear after you '
+            'answer questions and miss some, or after a question falls below '
+            'mastery.';
+      case PracticeMode.all:
+        return 'No active questions$subjectSuffix yet.';
+    }
+  }
+}
+
+class _ModeCard extends StatelessWidget {
+  const _ModeCard({
+    required this.mode,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final PracticeMode mode;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final theme = Theme.of(context);
+    final icon = switch (mode) {
+      PracticeMode.due => Icons.event_repeat_rounded,
+      PracticeMode.weak => Icons.trending_down_rounded,
+      PracticeMode.all => Icons.layers_outlined,
+    };
+    return SurfaceCard(
+      key: ValueKey('practice-mode-${mode.name}'),
+      onTap: onTap,
+      borderColor: selected ? colors.accent : null,
+      color: selected ? colors.accentSoft.withValues(alpha: 0.45) : null,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: selected ? colors.accent : colors.surfaceRaised,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(
+                  icon,
+                  size: 17,
+                  color: selected ? colors.onAccent : colors.textMuted,
+                ),
+              ),
+              const Spacer(),
+              if (selected)
+                Icon(
+                  Icons.check_circle_rounded,
+                  size: 18,
+                  color: colors.accent,
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(mode.label, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 3),
+          Text(
+            mode.description,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '$count ${count == 1 ? 'question' : 'questions'}',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: selected ? colors.accent : colors.textMuted,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QueueRow extends StatelessWidget {
+  const _QueueRow({
+    required this.number,
+    required this.topic,
+    required this.subjectName,
+    required this.typeLabel,
+    required this.status,
+  });
+
+  final int number;
+  final String topic;
+  final String subjectName;
+  final String typeLabel;
+  final MasteryStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
+    return Row(
+      children: [
+        Container(
+          width: 24,
+          height: 24,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: colors.surfaceRaised,
+            borderRadius: BorderRadius.circular(7),
+          ),
+          child: Text(
+            '$number',
+            style: theme.textTheme.labelMedium?.copyWith(fontSize: 11),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                topic,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall,
+              ),
+              const SizedBox(height: 1),
+              Text(
+                '$subjectName · $typeLabel',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        masteryPill(context, status),
+      ],
+    );
+  }
+}
+
+class _RecentSessionRow extends StatelessWidget {
+  const _RecentSessionRow({required this.session, required this.modeLabel});
+
+  final PracticeSession session;
+  final String modeLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
+    final ratio = session.answeredCount == 0
+        ? 0.0
+        : session.correctCount / session.answeredCount;
+    final tint = ratio >= 0.7
+        ? colors.success
+        : ratio >= 0.4
+        ? colors.warning
+        : colors.danger;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$modeLabel · ${formatRelativeDate(session.completedAt)}',
+                  style: theme.textTheme.titleSmall,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${session.correctCount} of ${session.answeredCount} correct'
+                  '${session.questionIds.length > session.answeredCount ? ' · ${session.questionIds.length - session.answeredCount} skipped' : ''}',
+                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
+                ),
+              ],
+            ),
+          ),
+          Pill(label: formatPercent(ratio), color: tint),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuestionBankSheet extends StatelessWidget {
+  const _QuestionBankSheet({required this.services});
+
+  final AppServices services;
+
+  Future<void> _delete(BuildContext context, Question question) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Remove this question?',
+      message:
+          'The question is removed from your bank. Past attempts stay in your '
+          'history.',
+      confirmLabel: 'Remove',
+      destructive: true,
+    );
+    if (!confirmed || !context.mounted) return;
+    try {
+      await services.practiceStore.deleteQuestion(question.id);
+      if (context.mounted) {
+        showSnack(context, 'Question removed from the bank.');
+      }
+    } catch (error) {
+      if (context.mounted) showSnack(context, 'Question could not be removed.');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final questions = _questions;
-    final question = _question;
-    final selectedClassName = widget.classes
-        .where((entry) => entry.id == _selectedClassId)
-        .map((entry) => entry.name)
-        .firstOrNull;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Practice'),
-        actions: [
-          TextButton.icon(
-            onPressed: _saving ? null : _openGeneration,
-            icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-            label: const Text('Generate'),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: _selectedClassId,
-                  decoration: const InputDecoration(labelText: 'Class'),
-                  items: [
-                    for (final entry in widget.classes)
-                      DropdownMenuItem(
-                        value: entry.id,
-                        child: Text(entry.name),
-                      ),
-                  ],
-                  onChanged: _saving ? null : _selectClass,
-                ),
-                const SizedBox(height: 24),
-                if (question == null)
-                  _EmptyPracticeState(
-                    className: selectedClassName,
-                    hasClasses: widget.classes.isNotEmpty,
-                  )
-                else ...[
-                  Text(
-                    '${question.conceptName} · ${_questionIndex + 1} of ${questions.length}',
-                    style: const TextStyle(
-                      color: _practiceMuted,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
+    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
+    final store = services.practiceStore;
+    return FractionallySizedBox(
+      heightFactor: 0.78,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: colors.borderStrong,
+                    borderRadius: BorderRadius.circular(4),
                   ),
-                  const SizedBox(height: 12),
-                  Material(
-                    color: _practiceSurface,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: const BorderSide(color: _practiceLine),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            question.prompt,
-                            style: const TextStyle(
-                              color: _practiceText,
-                              fontSize: 18,
-                              height: 1.45,
-                              fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text('Question bank', style: theme.textTheme.titleLarge),
+              const SizedBox(height: 3),
+              Text(
+                'Generated questions can be practiced and removed here.',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: ListenableBuilder(
+                  listenable: store.questionsChanges,
+                  builder: (context, _) {
+                    final questions = store.questions;
+                    if (questions.isEmpty) {
+                      return const EmptyState(
+                        icon: Icons.inventory_2_outlined,
+                        title: 'No generated questions',
+                        message:
+                            'Use Generate to create questions, then save them '
+                            'to your bank.',
+                      );
+                    }
+                    return ListView.builder(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      itemCount: questions.length,
+                      itemBuilder: (context, index) {
+                        final question = questions[index];
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: SurfaceCard(
+                            padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${question.conceptName} · '
+                                        '${question.type.name}'
+                                        '${question.difficulty == null ? '' : ' · ${question.difficulty}'}',
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(fontSize: 11),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        question.prompt,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodyMedium,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  key: ValueKey(
+                                    'delete-question-${question.id}',
+                                  ),
+                                  tooltip: 'Remove question',
+                                  onPressed: () => _delete(context, question),
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 19,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 20),
-                          _buildAnswerInput(question),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  if (_result case final result?)
-                    _FeedbackPanel(result: result)
-                  else if (_saveError case final error?)
-                    _ErrorPanel(message: error),
-                  const SizedBox(height: 16),
-                  if (_result == null)
-                    FilledButton(
-                      onPressed: _saving ? null : () => _submit(question),
-                      child: Text(_saving ? 'Saving…' : 'Submit answer'),
-                    )
-                  else
-                    FilledButton(
-                      onPressed: _nextQuestion,
-                      child: const Text('Next question'),
-                    ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAnswerInput(Question question) => switch (question.type) {
-    QuestionType.mcq => Material(
-      color: Colors.transparent,
-      child: RadioGroup<int>(
-        groupValue: _selectedOption,
-        onChanged: (value) {
-          if (_result == null && !_saving) {
-            setState(() => _selectedOption = value);
-          }
-        },
-        child: Column(
-          children: [
-            for (var index = 0;
-                index < (question.options?.length ?? 0);
-                index++)
-              RadioListTile<int>(
-                value: index,
-                title: Text(question.options![index]),
-                contentPadding: EdgeInsets.zero,
-                dense: true,
+                        );
+                      },
+                    );
+                  },
+                ),
               ),
-          ],
+            ],
+          ),
         ),
-      ),
-    ),
-    QuestionType.multipleSelect => Column(
-      children: [
-        for (var index = 0; index < (question.options?.length ?? 0); index++)
-          CheckboxListTile(
-            value: _selectedOptions.contains(index),
-            onChanged: _result == null && !_saving
-                ? (value) => setState(() {
-                    if (value == true) {
-                      _selectedOptions.add(index);
-                    } else {
-                      _selectedOptions.remove(index);
-                    }
-                  })
-                : null,
-            title: Text(question.options![index]),
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            controlAffinity: ListTileControlAffinity.leading,
-          ),
-      ],
-    ),
-    QuestionType.numerical => TextField(
-      controller: _answerController,
-      enabled: _result == null && !_saving,
-      keyboardType: const TextInputType.numberWithOptions(
-        decimal: true,
-        signed: true,
-      ),
-      decoration: const InputDecoration(
-        labelText: 'Your answer',
-        suffixText: 'Number',
-      ),
-    ),
-    QuestionType.shortAnswer => TextField(
-      controller: _answerController,
-      enabled: _result == null && !_saving,
-      minLines: 1,
-      maxLines: 4,
-      decoration: const InputDecoration(labelText: 'Your answer'),
-    ),
-  };
-}
-
-class _FeedbackPanel extends StatelessWidget {
-  const _FeedbackPanel({required this.result});
-
-  final GradingResult result;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = result.isCorrect
-        ? const Color(0xFF3DDC84)
-        : const Color(0xFFFF6B6B);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        border: Border.all(color: color.withValues(alpha: 0.6)),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            result.isCorrect ? 'Correct!' : 'Not quite',
-            style: TextStyle(color: color, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            result.explanation,
-            style: const TextStyle(color: _practiceText, height: 1.4),
-          ),
-        ],
       ),
     );
   }
-}
-
-class _ErrorPanel extends StatelessWidget {
-  const _ErrorPanel({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: const Color(0xFFFF6B6B).withValues(alpha: 0.1),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Text(message, style: const TextStyle(color: Color(0xFFFF6B6B))),
-  );
-}
-
-class _EmptyPracticeState extends StatelessWidget {
-  const _EmptyPracticeState({
-    required this.className,
-    required this.hasClasses,
-  });
-
-  final String? className;
-  final bool hasClasses;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 40),
-    child: Column(
-      children: [
-        Text(
-          hasClasses
-              ? 'No practice questions for ${className ?? 'this class'}'
-              : 'No classes available',
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: _practiceText,
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Choose another class to find available questions.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: _practiceMuted),
-        ),
-      ],
-    ),
-  );
 }

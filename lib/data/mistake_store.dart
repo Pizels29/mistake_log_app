@@ -1,30 +1,39 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:hive_flutter/hive_flutter.dart';
 
-import '../models/mistake_class.dart';
+import '../core/ids.dart';
+import '../models/collection.dart';
 import '../models/mistake.dart';
+import '../models/mistake_class.dart';
 
 class MistakeStore {
   static const reviewInterval = Duration(days: 7);
 
-  MistakeStore(this._box, this._classesBox);
+  MistakeStore(this._box, this._classesBox, {this.collectionsBox});
 
   final Box<Map> _box;
   final Box<Map> _classesBox;
+  final Box<Map>? collectionsBox;
 
   late final ValueListenable<Box<Map>> _changes = _box.listenable();
   late final ValueListenable<Box<Map>> _classesChanges = _classesBox
       .listenable();
+  late final ValueListenable<Box<Map>>? _collectionsChanges =
+      collectionsBox?.listenable();
 
   ValueListenable<Box<Map>> get changes => _changes;
   ValueListenable<Box<Map>> get classesChanges => _classesChanges;
+  ValueListenable<Box<Map>>? get collectionsChanges => _collectionsChanges;
 
   static const unassignedClassId = 'unassigned';
   static const _defaultClasses = [
-    MistakeClass(id: 'precalculus', name: 'Precalculus'),
+    MistakeClass(id: 'mathematics', name: 'Mathematics'),
     MistakeClass(id: 'physics', name: 'Physics'),
-    MistakeClass(id: 'csa', name: 'Computer Science A'),
+    MistakeClass(id: 'chemistry', name: 'Chemistry'),
+    MistakeClass(id: 'biology', name: 'Biology'),
     MistakeClass(id: 'english', name: 'English'),
+    MistakeClass(id: 'history', name: 'History'),
+    MistakeClass(id: 'computerScience', name: 'Computer Science'),
     MistakeClass(id: unassignedClassId, name: 'Unassigned'),
   ];
 
@@ -38,6 +47,7 @@ class MistakeStore {
       await _classesBox.put(unassigned.id, unassigned.toMap());
     }
 
+    final referencedClasses = <String>{};
     for (final entry in _box.toMap().entries) {
       final map = Map<dynamic, dynamic>.from(entry.value);
       var changed = false;
@@ -49,10 +59,51 @@ class MistakeStore {
         map['reviewedAt'] = DateTime.now().toIso8601String();
         changed = true;
       }
+      final classId = map['classId'];
+      if (classId is String && classId.isNotEmpty) {
+        referencedClasses.add(classId);
+      }
       if (changed) {
         await _box.put(entry.key, map);
       }
     }
+
+    // Keep old subject IDs usable: if an existing mistake points at a class
+    // that is missing (for example a legacy `csa` or custom ID), add it back.
+    final knownClasses = _classesBox.keys.map((key) => key.toString()).toSet();
+    for (final classId in referencedClasses) {
+      if (knownClasses.contains(classId)) continue;
+      await _classesBox.put(
+        classId,
+        MistakeClass(id: classId, name: _classDisplayName(classId)).toMap(),
+      );
+    }
+  }
+
+  static const _legacyClassNames = {
+    'csa': 'Computer Science A',
+    'precalculus': 'Precalculus',
+  };
+
+  static String _classDisplayName(String id) {
+    final legacy = _legacyClassNames[id.toLowerCase()];
+    if (legacy != null) return legacy;
+    final spaced = id
+        .replaceAllMapped(
+          RegExp(r'([a-z0-9])([A-Z])'),
+          (match) => '${match[1]} ${match[2]}',
+        )
+        .replaceAll(RegExp(r'[_-]+'), ' ')
+        .trim();
+    if (spaced.isEmpty) return 'Unassigned';
+    return spaced
+        .split(RegExp(r'\s+'))
+        .map(
+          (word) => word.isEmpty
+              ? word
+              : '${word[0].toUpperCase()}${word.substring(1)}',
+        )
+        .join(' ');
   }
 
   List<MistakeClass> get classes =>
@@ -66,6 +117,33 @@ class MistakeStore {
       _box.values.map(Mistake.fromMap).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
+  String classNameFor(String id) => classes
+      .where((entry) => entry.id == id)
+      .map((entry) => entry.name)
+      .firstOrNull ??
+      'Unassigned';
+
+  List<String> get allTags {
+    final tags = <String>{};
+    for (final mistake in all) {
+      for (final tag in mistake.tags) {
+        final trimmed = tag.trim();
+        if (trimmed.isNotEmpty) tags.add(trimmed);
+      }
+    }
+    return tags.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  }
+
+  List<String> topicsFor(String classId) {
+    final topics = <String>{};
+    for (final mistake in all.where((entry) => entry.classId == classId)) {
+      final topic = mistake.topic.trim();
+      if (topic.isNotEmpty) topics.add(topic);
+    }
+    return topics.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  }
+
   Future<void> add(Mistake mistake) => _box.put(mistake.id, mistake.toMap());
 
   Future<void> save(Mistake mistake) => add(mistake);
@@ -75,19 +153,10 @@ class MistakeStore {
     bool reviewed, {
     DateTime? now,
   }) async {
-    await _box.put(
-      mistake.id,
-      Mistake(
-        id: mistake.id,
-        classId: mistake.classId,
-        description: mistake.description,
-        createdAt: mistake.createdAt,
-        reviewed: reviewed,
-        reviewedAt: reviewed ? (now ?? DateTime.now()) : null,
-        photoBytes: mistake.photoBytes,
-        tags: mistake.tags,
-      ).toMap(),
-    );
+    final map = Map<String, Object?>.from(mistake.toMap());
+    map['reviewed'] = reviewed;
+    map['reviewedAt'] = reviewed ? (now ?? DateTime.now()).toIso8601String() : null;
+    await _box.put(mistake.id, map);
   }
 
   Future<void> refreshDueReviews({DateTime? now}) async {
@@ -97,18 +166,10 @@ class MistakeStore {
       if (mistake.reviewed &&
           reviewedAt != null &&
           !reviewedAt.add(reviewInterval).isAfter(currentTime)) {
-        await _box.put(
-          mistake.id,
-          Mistake(
-            id: mistake.id,
-            classId: mistake.classId,
-            description: mistake.description,
-            createdAt: mistake.createdAt,
-            reviewed: false,
-            photoBytes: mistake.photoBytes,
-            tags: mistake.tags,
-          ).toMap(),
-        );
+        final map = Map<String, Object?>.from(mistake.toMap());
+        map['reviewed'] = false;
+        map['reviewedAt'] = null;
+        await _box.put(mistake.id, map);
       }
     }
   }
@@ -117,7 +178,10 @@ class MistakeStore {
 
   Future<void> addClass(MistakeClass mistakeClass) async {
     _validateClassName(mistakeClass.name);
-    await _classesBox.put(mistakeClass.id, mistakeClass.toMap());
+    await _classesBox.put(
+      mistakeClass.id,
+      MistakeClass(id: mistakeClass.id, name: mistakeClass.name.trim()).toMap(),
+    );
   }
 
   Future<void> renameClass(MistakeClass mistakeClass, String name) async {
@@ -138,21 +202,70 @@ class MistakeStore {
     for (final mistake in all.where(
       (entry) => entry.classId == mistakeClass.id,
     )) {
-      await _box.put(
-        mistake.id,
-        Mistake(
-          id: mistake.id,
-          classId: unassignedClassId,
-          description: mistake.description,
-          createdAt: mistake.createdAt,
-          reviewed: mistake.reviewed,
-          reviewedAt: mistake.reviewedAt,
-          photoBytes: mistake.photoBytes,
-          tags: mistake.tags,
-        ).toMap(),
-      );
+      final map = Map<String, Object?>.from(mistake.toMap());
+      map['classId'] = unassignedClassId;
+      await _box.put(mistake.id, map);
     }
     await _classesBox.delete(mistakeClass.id);
+  }
+
+  List<MistakeCollection> get collections {
+    final box = collectionsBox;
+    if (box == null) return const [];
+    return box.values.map(MistakeCollection.fromMap).toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
+
+  Future<MistakeCollection> addCollection(String name) async {
+    final box = _requireCollectionsBox();
+    final trimmed = name.trim();
+    _validateCollectionName(trimmed);
+    final collection = MistakeCollection(
+      id: newId('collection'),
+      name: trimmed,
+      createdAt: DateTime.now(),
+    );
+    await box.put(collection.id, collection.toMap());
+    return collection;
+  }
+
+  Future<void> renameCollection(String id, String name) async {
+    final box = _requireCollectionsBox();
+    final trimmed = name.trim();
+    _validateCollectionName(trimmed, excludingId: id);
+    final existing = collections.where((entry) => entry.id == id).firstOrNull;
+    if (existing == null) throw StateError('That collection no longer exists.');
+    await box.put(
+      id,
+      MistakeCollection(id: id, name: trimmed, createdAt: existing.createdAt).toMap(),
+    );
+  }
+
+  Future<void> deleteCollection(String id) async {
+    final box = _requireCollectionsBox();
+    for (final mistake in all.where((entry) => entry.collectionIds.contains(id))) {
+      final next = mistake.collectionIds.where((entry) => entry != id).toList();
+      await _box.put(mistake.id, mistake.withCollectionIds(next).toMap());
+    }
+    await box.delete(id);
+  }
+
+  Future<void> setMistakeCollections(Mistake mistake, Iterable<String> ids) async {
+    final box = _requireCollectionsBox();
+    final validIds = box.keys.map((key) => key.toString()).toSet();
+    final selected = ids.where(validIds.contains).toList();
+    await _box.put(
+      mistake.id,
+      mistake.withCollectionIds(selected).toMap(),
+    );
+  }
+
+  Box<Map> _requireCollectionsBox() {
+    final box = collectionsBox;
+    if (box == null) {
+      throw StateError('Collections are not available in this store.');
+    }
+    return box;
   }
 
   void _validateClassName(String name, {String? excludingId}) {
@@ -166,6 +279,22 @@ class MistakeStore {
           entry.name.trim().toLowerCase() == normalized,
     )) {
       throw ArgumentError('A class with that name already exists.');
+    }
+  }
+
+  void _validateCollectionName(String name, {String? excludingId}) {
+    if (name.isEmpty) {
+      throw ArgumentError('Collection name cannot be empty.');
+    }
+    if (name.length > 60) {
+      throw ArgumentError('Collection name must be 60 characters or fewer.');
+    }
+    if (collections.any(
+      (entry) =>
+          entry.id != excludingId &&
+          entry.name.trim().toLowerCase() == name.toLowerCase(),
+    )) {
+      throw ArgumentError('A collection with that name already exists.');
     }
   }
 }

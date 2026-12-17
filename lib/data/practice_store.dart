@@ -1,20 +1,47 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../models/attempt.dart';
+import '../models/practice_session.dart';
 import '../models/question.dart';
 import '../services/question_validator.dart';
 
 class PracticeStore {
-  PracticeStore(this._questionsBox, this._attemptsBox);
+  PracticeStore(this._questionsBox, this._attemptsBox, {this.sessionsBox});
 
   final Box<Map> _questionsBox;
   final Box<Map> _attemptsBox;
+  final Box<Map>? sessionsBox;
 
+  late final ValueListenable<Box<Map>> _questionsChanges = _questionsBox
+      .listenable();
+  late final ValueListenable<Box<Map>> _attemptsChanges = _attemptsBox
+      .listenable();
+  late final ValueListenable<Box<Map>>? _sessionsChanges = sessionsBox
+      ?.listenable();
+
+  ValueListenable<Box<Map>> get questionsChanges => _questionsChanges;
+  ValueListenable<Box<Map>> get attemptsChanges => _attemptsChanges;
+  ValueListenable<Box<Map>>? get sessionsChanges => _sessionsChanges;
+
+  /// IDs of the placeholder questions that the first version seeded into
+  /// every install.
+  static const legacySampleQuestionIds = [
+    'sample-physics-mcq',
+    'sample-precalculus-multiple-select',
+    'sample-physics-numerical',
+    'sample-english-short-answer',
+  ];
+
+  /// Kept for callers from the first version. Sample questions are no longer
+  /// injected; old installs get the known sample questions removed once.
   Future<void> initialize() async {
-    if (_questionsBox.isEmpty) {
-      for (final question in sampleQuestions) {
-        await _questionsBox.put(question.id, question.toMap());
-      }
+    final legacyIds = [
+      for (final id in legacySampleQuestionIds)
+        if (_questionsBox.containsKey(id)) id,
+    ];
+    if (legacyIds.isNotEmpty) {
+      await _questionsBox.deleteAll(legacyIds);
     }
   }
 
@@ -28,6 +55,9 @@ class PracticeStore {
 
   List<Question> questionsForClass(String classId) =>
       questions.where((question) => question.classId == classId).toList();
+
+  List<Attempt> attemptsFor(String questionId) =>
+      attempts.where((attempt) => attempt.questionId == questionId).toList();
 
   Future<void> saveAttempt(Attempt attempt) =>
       _attemptsBox.put(attempt.id, attempt.toMap());
@@ -50,48 +80,18 @@ class PracticeStore {
     });
   }
 
-  static const sampleQuestions = [
-    Question(
-      id: 'sample-physics-mcq',
-      classId: 'physics',
-      conceptName: 'Newton’s laws',
-      type: QuestionType.mcq,
-      prompt: 'What is the net force on a 2 kg object accelerating at 3 m/s²?',
-      options: ['1.5 N', '5 N', '6 N', '9 N'],
-      correctAnswer: 2,
-      explanation: 'Newton’s second law gives F = ma = 2 × 3 = 6 N.',
-    ),
-    Question(
-      id: 'sample-precalculus-multiple-select',
-      classId: 'precalculus',
-      conceptName: 'Quadratic functions',
-      type: QuestionType.multipleSelect,
-      prompt: 'Which numbers are roots of x² − 5x + 6 = 0?',
-      options: ['1', '2', '3', '4'],
-      correctAnswer: [1, 2],
-      explanation:
-          'Factor the expression as (x − 2)(x − 3), so the roots are 2 and 3.',
-    ),
-    Question(
-      id: 'sample-physics-numerical',
-      classId: 'physics',
-      conceptName: 'Kinematics',
-      type: QuestionType.numerical,
-      prompt: 'A car travels 100 m in 20 s. What is its average speed in m/s?',
-      correctAnswer: 5.0,
-      numericalTolerance: 0.01,
-      explanation:
-          'Average speed is distance divided by time: 100 ÷ 20 = 5 m/s.',
-    ),
-    Question(
-      id: 'sample-english-short-answer',
-      classId: 'english',
-      conceptName: 'Literary terms',
-      type: QuestionType.shortAnswer,
-      prompt: 'What literary device compares two things using “like” or “as”?',
-      correctAnswer: ['simile', 'a simile'],
-      explanation:
-          'A simile makes an explicit comparison using “like” or “as”.',
-    ),
-  ];
+  Future<void> deleteQuestion(String id) => _questionsBox.delete(id);
+
+  List<PracticeSession> get sessions {
+    final box = sessionsBox;
+    if (box == null) return const [];
+    return box.values.map(PracticeSession.fromMap).toList()
+      ..sort((a, b) => b.completedAt.compareTo(a.completedAt));
+  }
+
+  Future<void> saveSession(PracticeSession session) async {
+    final box = sessionsBox;
+    if (box == null) return;
+    await box.put(session.id, session.toMap());
+  }
 }

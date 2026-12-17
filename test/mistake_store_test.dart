@@ -38,11 +38,11 @@ void main() {
   });
 
   test('adds a tagged mistake and schedules its next review', () async {
-    final chemistry = MistakeClass(id: 'chemistry', name: 'Chemistry');
-    await store.addClass(chemistry);
-    expect(store.classes.any((entry) => entry.id == chemistry.id), isTrue);
+    final astronomy = MistakeClass(id: 'astronomy', name: 'Astronomy');
+    await store.addClass(astronomy);
+    expect(store.classes.any((entry) => entry.id == astronomy.id), isTrue);
     await expectLater(
-      store.addClass(const MistakeClass(id: 'chemistry-2', name: 'chemistry')),
+      store.addClass(const MistakeClass(id: 'astronomy-2', name: 'astronomy')),
       throwsArgumentError,
     );
 

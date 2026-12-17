@@ -1,132 +1,224 @@
 # Mistake Log
 
-A minimal, local-first app for capturing and revisiting schoolwork mistakes.
-Entries, questions, and attempts are stored on the device with Hive. Optional
-AI question generation communicates only with a separately deployed backend
-proxy; provider credentials are never stored in the Flutter app.
+Mistake Log is a Flutter study system for turning mistakes into mastery. Save a
+question you got wrong, write the correct answer and why you missed it, then
+review it with practice sessions that adapt to your history.
 
-## Phase A
+The app works fully offline with local storage (Hive). AI analysis, explanations,
+weakness detection, and similar-question generation are optional and go through
+a server-side proxy so provider API keys never live in the app.
 
-Phase A includes adding an entry with an optional photo, class and written
-description; a reverse-chronological log with class and tag filters and text
-search. Marking a mistake reviewed hides it from the main log for seven days;
-reviewed entries are available through a Reviewed filter beside the class
-filters on the main log and automatically return as unreviewed when due. Due
-reviews are refreshed at app startup, when the app resumes, and while it
-remains open. Mistakes can be permanently deleted with confirmation. The
-interface adapts to narrow screens.
+## What is included
 
-iOS and Android home-screen widgets are available in small, medium, and large
-sizes. They show one unreviewed mistake each day, cycling through a shuffled
-order without repeating until all current unreviewed mistakes have appeared.
-All widget sizes share the same daily selection. iOS widget installation
-requires the `group.com.example.mistakeLogApp` App Group to be enabled for both
-the app and widget extension in the Apple Developer account.
+- **Dashboard**: counts for saved mistakes, due reviews, mastered questions, and
+  the daily goal (10 answers). Shows weakest topics, subject accuracy, recent
+  mistakes, and an optional AI study-insight report.
+- **Library**: search, subject chips, filters (topic, tag, difficulty, mastery,
+  show archived), sorting, paging, collections, archive/restore, and delete.
+- **Full mistake editor**: question text, photo (gallery or camera) and text
+  paste, subject and topic, six question types, answer keys, model answer,
+  solution, original answer, why it went wrong, notes, tags, difficulty,
+  priority, source, and collections. Incomplete answer keys are saved as
+  self-check cards instead of blocking the save.
+- **Mistake detail**: expected answer, your original answer, review notes,
+  mastery stats, and AI analysis and explanation panels. AI output separates
+  confirmed facts from possible causes.
+- **Practice**: due review, weak areas, or all questions; subject filter; session
+  sizes 10 / 20 / all; preview ordered by review priority. The session screen
+  grades multiple choice, multiple select, short answer, and numerical items,
+  shows option-level colors and explanations, saves each attempt immediately,
+  allows self-assessment for open-ended or incomplete items, has a numbered
+  question navigator, a summary with retry-missed, and saves session history.
+- **Mastery and spaced repetition**: derived from attempt history, never stored
+  separately. New → Learning → Reviewing → Mastered, with intervals
+  `1, 3, 7, 14, 30, 60` days and adaptive growth after that.
+- **Question bank**: generate similar questions (optionally from a saved
+  mistake) and save them to practice alongside your mistakes.
+- **Dark and light themes** with the choice saved on the device.
+- **Supabase assets** (ready to deploy): SQL schema with row level security,
+  indexes, timestamps, triggers, a private image bucket, and the `ai` Edge
+  Function for Gemini.
 
-Classes can be added, renamed, and removed from the class manager. Removing a
-class moves its mistakes to Unassigned. Mistakes can be edited and assigned
-custom or suggested tags, which are also searchable and filterable. Class
-lists, tags, descriptions, review dates, and photos are stored locally.
-Previously reviewed entries without a review date start their seven-day
-interval on the first app launch with this scheduling behavior.
+## Getting started
 
-AI diagnosis, spaced-repetition scheduling, statistics, and data
-export/import are not part of this phase yet.
+Requirements: Flutter 3.47+ (Dart 3.13+), and a Firebase-free local setup. No
+platform keys are needed for the core app.
 
-## AI question generation
-
-The Practice screen can generate multiple-choice, select-all-that-apply, and
-open-ended questions. Open-ended questions use the existing `shortAnswer`
-model type. Generated questions are parsed and validated locally; the app
-does not save them until the student reviews and chooses to save them.
-
-The app expects `AI_PROXY_URL` to be the full HTTPS URL of a backend endpoint
-that implements this JSON contract. Configure the endpoint at build/run time;
-do not place provider API keys in Flutter source or build arguments:
-
-```sh
-flutter run --dart-define=AI_PROXY_URL=https://your-proxy.example/generate-questions
-```
-
-For offline development and UI testing, use the built-in deterministic fake
-generator. It creates sample questions locally and does not make network calls:
-
-```sh
-flutter run --dart-define=AI_GENERATION_MODE=mock
-```
-
-`AI_GENERATION_MODE` defaults to `proxy`. The proxy URL is supplied by
-`AI_PROXY_URL`; no deployment-specific URL or provider secret is bundled with
-the app. Until a compatible proxy is configured, generation shows a
-configuration error. The backend should keep provider credentials server-side
-and return only validated generation content.
-
-### Proxy contract
-
-Send a `POST` to the configured URL with `Content-Type: application/json`.
-`questionType` is one of `mcq`, `multipleSelect`, or `shortAnswer`.
-
-```json
-{
-  "subject": "Physics",
-  "classId": "physics",
-  "topic": "Kinematics",
-  "difficulty": "Medium",
-  "questionCount": 2,
-  "questionType": "mcq"
-}
-```
-
-Return HTTP 2xx and a JSON object with exactly `questionCount` entries in
-`questions`. Each entry must include `type`, `prompt`, `correctAnswer`,
-`explanation`, and `difficulty`; `options` is required for choice questions
-and must be omitted for open-ended questions. The returned `type` and
-`difficulty` must match the request. The app associates each question with
-the requested class and topic and assigns a local ID.
-
-Multiple-choice example:
-
-```json
-{
-  "questions": [
-    {
-      "type": "mcq",
-      "prompt": "What is the acceleration?",
-      "options": ["2 m/s²", "4 m/s²", "6 m/s²"],
-      "correctAnswer": 1,
-      "explanation": "Apply the acceleration formula.",
-      "difficulty": "Medium"
-    }
-  ]
-}
-```
-
-For `multipleSelect`, `correctAnswer` is a non-empty array of unique integer
-option indexes. For `shortAnswer`, it is a non-empty array of acceptable text
-answers, such as `["simile", "a simile"]`; no `options` field should be
-returned. Questions with missing fields, invalid answer shapes, mismatched
-type/difficulty, malformed JSON, or an unexpected number of results are
-rejected and cannot be saved.
-
-## Run
-
-Install Flutter, then run:
-
-```sh
+```bash
 flutter pub get
-flutter run -d chrome
+flutter analyze
+flutter test
+flutter run
 ```
 
-Run the local-storage test with:
+The app runs without AI. The AI panels on the detail and dashboard screens show
+a short "AI is not connected" note until you set `AI_PROXY_URL`, and question
+generation reports that it is not configured when you try to generate.
 
-```sh
+### Client configuration
+
+Pass compile-time values with `--dart-define`:
+
+| Name | Required | Purpose |
+| --- | --- | --- |
+| `AI_PROXY_URL` | For AI | URL of your deployed AI proxy (or the local Supabase function URL) |
+| `AI_PROXY_TOKEN` | Optional | Sent as `Authorization: Bearer <token>`. With Supabase Edge Functions, use the public anon key so the gateway JWT check passes |
+| `AI_GENERATION_MODE` | No | `proxy` (default) or `mock`. `mock` creates placeholder questions for offline demos and tests |
+
+Example:
+
+```bash
+flutter run \
+  --dart-define=AI_PROXY_URL=https://<project-ref>.supabase.co/functions/v1/ai \
+  --dart-define=AI_PROXY_TOKEN=<supabase-anon-key>
+```
+
+See `.env.example` for all values. Keep real `.env` files out of git.
+
+## AI proxy setup (Supabase Edge Function)
+
+The proxy calls Google Gemini with a server-side key and validates every model
+response before returning it to the app.
+
+1. Link the project and apply the schema:
+
+   ```bash
+   supabase link --project-ref <project-ref>
+   supabase db push
+   ```
+
+   The migration in `supabase/migrations/` creates the tables, indexes, RLS
+   policies, the private `mistake-images` storage bucket with per-user folder
+   policies, and a trigger that creates a profile and default subjects for each
+   new auth user.
+
+2. Set server secrets (never add these to the app):
+
+   ```bash
+   supabase secrets set GEMINI_API_KEY=<your-gemini-key> GEMINI_MODEL=gemini-2.5-flash
+   ```
+
+3. Deploy the function with JWT verification on (the default):
+
+   ```bash
+   supabase functions deploy ai
+   ```
+
+4. Build the app with `AI_PROXY_URL` pointing at the function and
+   `AI_PROXY_TOKEN` set to the public anon key.
+
+### Request contract (`promptVersion: "v1"`)
+
+Action requests:
+
+```json
+{
+  "action": "analyze_mistake",
+  "promptVersion": "v1",
+  "context": { "question": "...", "subject": "...", "topic": "..." }
+}
+```
+
+Supported actions: `analyze_mistake`, `explain_mistake` (adds `"style"`:
+`simple`, `stepByStep`, `underlyingConcept`, `alternativeSolution`, `whyWrong`),
+and `detect_weaknesses`. Responses are wrapped as `{ "analysis": {...} }`,
+`{ "explanation": "..." }`, and `{ "report": {...} }`.
+
+Generation requests keep the original shape: `subject`, `classId`, `topic`,
+`difficulty`, `questionCount` (1-10), `questionType` (`mcq`, `multipleSelect`,
+`shortAnswer`), plus optional `sourceQuestion`, `sourceCorrectAnswer`,
+`sourceStudentAnswer`, `sourceWhyWrong`, and `sourceExplanation`. The response is
+`{ "questions": [...] }`.
+
+The function rejects unknown prompt versions, oversized bodies, and malformed
+model output. Prompts live in `supabase/functions/ai/prompts.ts`; bump
+`PROMPT_VERSION` whenever the wording or output contract changes.
+
+Security notes:
+
+- `GEMINI_API_KEY` exists only in Edge Function secrets.
+- The app sends no provider keys. `AI_PROXY_TOKEN` is optional and should be the
+  public anon key, not a service-role key.
+- The function has input size limits and strict output validation, but no
+  per-user rate limit yet. Add one before a public release.
+- CORS is open (`*`) so mobile and web builds can call the function. Restrict it
+  if you only ship native apps.
+
+## Architecture
+
+```
+lib/
+  app/            AppScope services, theme, shared widgets, HomeShell navigation
+  core/           IDs and formatting helpers
+  data/           Hive stores: mistakes, classes, collections, questions, attempts,
+                  sessions, AI analyses, home-screen widget sync
+  domain/         Pure logic: mastery/SRS, analytics, practice queue, grader
+  features/
+    dashboard/    Dashboard screen
+    library/      Library, editor, detail, collections, subject manager
+    practice/     Practice setup, session runner, question generation
+  models/         Mistake, Attempt, PracticeItem, PracticeSession, collection, AI models
+  services/       AI proxy client, response parser, generation service, validators
+supabase/
+  migrations/     SQL schema, RLS, indexes, storage policies, triggers
+  functions/ai/   Edge Function and versioned prompts
+```
+
+### Local data
+
+Hive boxes: `mistakes`, `classes`, `collections`, `questions`, `attempts`,
+`sessions`, `ai_analyses`, `settings`. Existing legacy maps still load; missing
+fields get safe defaults. Legacy subject IDs (for example `csa`, `precalculus`)
+are kept as classes, and reviewed mistakes without a review date are migrated.
+The placeholder questions seeded by the first version (`sample-…`) are removed
+on upgrade; user-created questions and attempts stay. The old seven-day archive
+flag (`reviewed`) is separate from spaced repetition: archived mistakes stay
+out of the practice queue until restored, or until the preserved seven-day
+review cycle restores them automatically. Clicking a topic's Practice button on
+the dashboard pre-fills a topic filter in the Practice tab.
+
+Mastery snapshots, due counts, weakest topics, and session queues are computed
+from attempts at read time.
+
+## Supabase sync status
+
+The SQL schema, RLS policies, storage rules, and Edge Function are complete and
+deployable, but the Flutter client does **not** sync to Supabase yet. There is no
+sign-in flow and no Supabase SDK in the app. Local Hive remains the source of
+truth. Nothing is silently mocked or half-synced.
+
+Next step for sync: add a Supabase client, auth screens, and a repository layer
+that maps the local Hive models to the tables in
+`supabase/migrations/20261217000000_initial_schema.sql`. The schema uses UUID
+primary keys and a normalized `attempts` table (`source` and `self_assessed`
+columns) plus `practice_sessions.question_ids`, while local Hive keeps string
+IDs (`m-…`, `gen-…`, `attempt-…`). The repository must map local IDs to UUIDs.
+
+## Testing
+
+```bash
+flutter analyze
 flutter test
 ```
 
-Native builds:
+Tests cover mastery and spaced repetition, analytics, queue selection, grading
+(including self-assessment fallbacks), AI response parsing and service error
+handling, store persistence and migration, collections, the legacy generation
+flow, the full add → library → detail → AI widget flow, library filters and
+collections, dashboard topic practice, and practice sessions (grading,
+self-check, early finish, summary, retry, saved attempts and sessions).
 
-```sh
-flutter build ios --no-codesign
-flutter build apk --debug
-flutter build macos --debug
-```
+## Known limits
+
+- Supabase auth and sync are not wired into the app (see above).
+- Real AI responses were not tested against a live Gemini key or a deployed
+  proxy. The client and parser were tested with mocks only. The Edge Function
+  and SQL migration were not run here (no Deno, Supabase CLI, or project
+  credentials were available).
+- Clipboard paste handles text. Pasting an image from the clipboard is not
+  supported; use the gallery or camera picker for photos.
+- The home-screen widget only refreshes on Android and iOS.
+- Generated questions support multiple choice, multiple select, and short
+  answer, not numerical.
+- AI output can be wrong. The UI labels likely causes as unconfirmed, but always
+  check facts against your own work.

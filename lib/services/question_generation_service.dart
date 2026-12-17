@@ -15,6 +15,11 @@ class QuestionGenerationRequest {
     required this.difficulty,
     required this.questionCount,
     required this.type,
+    this.sourceQuestion,
+    this.sourceCorrectAnswer,
+    this.sourceStudentAnswer,
+    this.sourceWhyWrong,
+    this.sourceExplanation,
   });
 
   final String subject;
@@ -23,6 +28,13 @@ class QuestionGenerationRequest {
   final String difficulty;
   final int questionCount;
   final QuestionType type;
+
+  /// Optional context when generating questions from a saved mistake.
+  final String? sourceQuestion;
+  final String? sourceCorrectAnswer;
+  final String? sourceStudentAnswer;
+  final String? sourceWhyWrong;
+  final String? sourceExplanation;
 
   void validate() {
     if (subject.trim().isEmpty ||
@@ -52,7 +64,18 @@ class QuestionGenerationRequest {
     'difficulty': difficulty.trim(),
     'questionCount': questionCount,
     'questionType': type.name,
+    if (_hasText(sourceQuestion)) 'sourceQuestion': sourceQuestion!.trim(),
+    if (_hasText(sourceCorrectAnswer))
+      'sourceCorrectAnswer': sourceCorrectAnswer!.trim(),
+    if (_hasText(sourceStudentAnswer))
+      'sourceStudentAnswer': sourceStudentAnswer!.trim(),
+    if (_hasText(sourceWhyWrong)) 'sourceWhyWrong': sourceWhyWrong!.trim(),
+    if (_hasText(sourceExplanation))
+      'sourceExplanation': sourceExplanation!.trim(),
   };
+
+  static bool _hasText(String? value) =>
+      value != null && value.trim().isNotEmpty;
 }
 
 abstract interface class QuestionGenerator {
@@ -72,10 +95,12 @@ class QuestionGenerationService implements QuestionGenerator {
   QuestionGenerationService({
     required this.endpoint,
     http.Client? client,
+    this.authorization,
     this.timeout = const Duration(seconds: 30),
   }) : _client = client ?? http.Client();
 
   static const configuredEndpoint = String.fromEnvironment('AI_PROXY_URL');
+  static const configuredToken = String.fromEnvironment('AI_PROXY_TOKEN');
 
   factory QuestionGenerationService.fromEnvironment({
     http.Client? client,
@@ -83,32 +108,50 @@ class QuestionGenerationService implements QuestionGenerator {
   }) => QuestionGenerationService(
     endpoint: Uri.tryParse(configuredEndpoint.trim()),
     client: client,
+    authorization: configuredToken,
     timeout: timeout,
   );
 
   final Uri? endpoint;
+
+  /// Optional bearer token for the proxy, such as a Supabase anon key when
+  /// the Edge Function gateway verifies JWTs.
+  final String? authorization;
   final Duration timeout;
   final http.Client _client;
+
+  /// True only for https URLs, or http URLs on the local machine.
+  static bool isAllowedEndpoint(Uri? uri) {
+    if (uri == null || !uri.isAbsolute || uri.host.isEmpty) return false;
+    if (uri.scheme != 'https' && uri.scheme != 'http') return false;
+    if (uri.scheme == 'http' &&
+        uri.host != 'localhost' &&
+        uri.host != '127.0.0.1') {
+      return false;
+    }
+    return true;
+  }
 
   @override
   Future<List<Question>> generate(QuestionGenerationRequest request) async {
     request.validate();
     final target = endpoint;
-    if (target == null ||
-        !target.isAbsolute ||
-        (target.scheme != 'https' && target.scheme != 'http') ||
-        target.host.isEmpty) {
+    if (target == null || !isAllowedEndpoint(target)) {
       throw const QuestionGenerationException(
         'Question generation is not configured. Set AI_PROXY_URL to the proxy endpoint.',
       );
     }
 
+    final token = authorization?.trim() ?? '';
     late final http.Response response;
     try {
       response = await _client
           .post(
             target,
-            headers: const {'content-type': 'application/json'},
+            headers: {
+              'content-type': 'application/json',
+              if (token.isNotEmpty) 'authorization': 'Bearer $token',
+            },
             body: jsonEncode(request.toJson()),
           )
           .timeout(timeout);

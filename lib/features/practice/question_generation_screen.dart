@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../../app/app_theme.dart';
+import '../../app/widgets.dart';
+import '../../core/formatting.dart';
 import '../../data/practice_store.dart';
+import '../../models/mistake.dart';
 import '../../models/mistake_class.dart';
+import '../../models/practice_item.dart';
 import '../../models/question.dart';
 import '../../services/question_generation_service.dart';
 import '../../services/question_validator.dart';
-
-const _generationSurface = Color(0xFF0D0D0D);
-const _generationLine = Color(0xFF242426);
-const _generationText = Color(0xFFF5F5F7);
-const _generationMuted = Color(0xFF98989D);
 
 class QuestionGenerationScreen extends StatefulWidget {
   const QuestionGenerationScreen({
@@ -18,12 +18,14 @@ class QuestionGenerationScreen extends StatefulWidget {
     required this.store,
     required this.generator,
     this.initialClassId,
+    this.sourceMistake,
   });
 
   final List<MistakeClass> classes;
   final PracticeStore store;
   final QuestionGenerator generator;
   final String? initialClassId;
+  final Mistake? sourceMistake;
 
   @override
   State<QuestionGenerationScreen> createState() =>
@@ -47,11 +49,20 @@ class _QuestionGenerationScreenState extends State<QuestionGenerationScreen> {
   @override
   void initState() {
     super.initState();
-    final initial = widget.initialClassId;
+    final source = widget.sourceMistake;
+    final initial = widget.initialClassId ?? source?.classId;
     if (initial != null && widget.classes.any((entry) => entry.id == initial)) {
       _classId = initial;
     } else {
       _classId = widget.classes.firstOrNull?.id;
+    }
+    if (source != null) {
+      if (source.topic.trim().isNotEmpty) {
+        _topicController.text = source.topic.trim();
+      }
+      if (source.difficulty != null) {
+        _difficulty = source.difficulty!.label;
+      }
     }
   }
 
@@ -78,6 +89,8 @@ class _QuestionGenerationScreenState extends State<QuestionGenerationScreen> {
       return;
     }
 
+    final source = widget.sourceMistake;
+    final sourceItem = source == null ? null : PracticeItem.fromMistake(source);
     final request = QuestionGenerationRequest(
       subject: selectedClass.name,
       classId: selectedClass.id,
@@ -85,6 +98,11 @@ class _QuestionGenerationScreenState extends State<QuestionGenerationScreen> {
       difficulty: _difficulty,
       questionCount: _questionCount,
       type: _type,
+      sourceQuestion: source?.displayPrompt,
+      sourceCorrectAnswer: sourceItem?.expectedAnswerOrNull,
+      sourceStudentAnswer: source?.originalAnswer,
+      sourceWhyWrong: source?.whyWrong,
+      sourceExplanation: source?.explanation,
     );
     setState(() {
       _generating = true;
@@ -202,6 +220,7 @@ class _QuestionGenerationScreenState extends State<QuestionGenerationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final source = widget.sourceMistake;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -217,21 +236,30 @@ class _QuestionGenerationScreenState extends State<QuestionGenerationScreen> {
           ),
         ),
         body: SafeArea(
+          top: false,
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 760),
               child: ListView(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(20),
                 children: [
+                  if (source != null) ...[
+                    MessageBanner(
+                      message:
+                          'Similar questions will use your saved mistake as '
+                          'context: “${excerpt(source.displayPrompt, maxLength: 100)}”',
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   _buildForm(),
                   if (_generating) ...[
                     const SizedBox(height: 32),
                     const Center(child: CircularProgressIndicator()),
                     const SizedBox(height: 12),
-                    const Text(
+                    Text(
                       'Generating questions…',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: _generationMuted),
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
                   if (_error case final error?) ...[
@@ -261,11 +289,7 @@ class _QuestionGenerationScreenState extends State<QuestionGenerationScreen> {
                         Expanded(
                           child: Text(
                             '${_generated.length} ${_generated.length == 1 ? 'question' : 'questions'} to review',
-                            style: const TextStyle(
-                              color: _generationText,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: Theme.of(context).textTheme.titleLarge,
                           ),
                         ),
                         TextButton(
@@ -305,25 +329,16 @@ class _QuestionGenerationScreenState extends State<QuestionGenerationScreen> {
 
   Widget _buildForm() => Form(
     key: _formKey,
-    child: Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: _generationSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _generationLine),
-      ),
+    child: SurfaceCard(
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             'Create a practice set',
-            style: TextStyle(
-              color: _generationText,
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-            ),
+            style: Theme.of(context).textTheme.titleLarge,
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           DropdownButtonFormField<String>(
             initialValue: _classId,
             decoration: const InputDecoration(labelText: 'Subject'),
@@ -468,77 +483,71 @@ class _GeneratedQuestionCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: _generationSurface,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: _generationLine),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '${question.conceptName} · ${question.difficulty ?? 'Unspecified'}',
-          style: const TextStyle(
-            color: _generationMuted,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final theme = Theme.of(context);
+    return SurfaceCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${question.conceptName} · ${question.difficulty ?? 'Unspecified'}',
+            style: theme.textTheme.labelMedium,
           ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          question.prompt,
-          style: const TextStyle(
-            color: _generationText,
-            fontSize: 16,
-            height: 1.4,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        if (question.options case final options?) ...[
           const SizedBox(height: 10),
-          for (var index = 0; index < options.length; index++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Text(
-                '${String.fromCharCode(65 + index)}. ${options[index]}',
-                style: const TextStyle(color: _generationMuted),
-              ),
+          Text(
+            question.prompt,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontSize: 16,
+              height: 1.4,
+              fontWeight: FontWeight.w500,
             ),
-        ],
-        const SizedBox(height: 12),
-        Text(
-          'Answer: $_answer',
-          style: const TextStyle(
-            color: _generationText,
-            fontWeight: FontWeight.w600,
           ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          question.explanation,
-          style: const TextStyle(color: _generationMuted, height: 1.4),
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          children: [
-            TextButton.icon(
-              onPressed: saving ? null : onDiscard,
-              icon: const Icon(Icons.delete_outline_rounded, size: 18),
-              label: const Text('Discard'),
-            ),
-            OutlinedButton.icon(
-              onPressed: saving ? null : onSave,
-              icon: const Icon(Icons.save_outlined, size: 18),
-              label: const Text('Save question'),
-            ),
+          if (question.options case final options?) ...[
+            const SizedBox(height: 10),
+            for (var index = 0; index < options.length; index++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '${String.fromCharCode(65 + index)}. ${options[index]}',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
           ],
-        ),
-      ],
-    ),
-  );
+          const SizedBox(height: 12),
+          Text(
+            'Answer: $_answer',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: colors.text,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            question.explanation,
+            style: theme.textTheme.bodySmall?.copyWith(height: 1.4),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton.icon(
+                onPressed: saving ? null : onDiscard,
+                icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                label: const Text('Discard'),
+              ),
+              OutlinedButton.icon(
+                onPressed: saving ? null : onSave,
+                icon: const Icon(Icons.save_outlined, size: 18),
+                label: const Text('Save question'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _MessagePanel extends StatelessWidget {
@@ -548,17 +557,8 @@ class _MessagePanel extends StatelessWidget {
   final bool isError;
 
   @override
-  Widget build(BuildContext context) {
-    final color = isError ? const Color(0xFFFF6B6B) : const Color(0xFF3DDC84);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(message, style: TextStyle(color: color)),
-    );
-  }
+  Widget build(BuildContext context) =>
+      MessageBanner(message: message, isError: isError, isSuccess: !isError);
 }
 
 class _EmptyGenerationState extends StatelessWidget {
@@ -567,29 +567,32 @@ class _EmptyGenerationState extends StatelessWidget {
   final bool hasGenerated;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Icon(
-        hasGenerated ? Icons.check_circle_outline : Icons.auto_awesome_outlined,
-        color: _generationMuted,
-        size: 28,
-      ),
-      const SizedBox(height: 10),
-      Text(
-        hasGenerated ? 'No questions left to review' : 'Ready when you are',
-        style: const TextStyle(
-          color: _generationText,
-          fontWeight: FontWeight.w600,
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        Icon(
+          hasGenerated
+              ? Icons.check_circle_outline
+              : Icons.auto_awesome_outlined,
+          color: colors.textMuted,
+          size: 28,
         ),
-      ),
-      const SizedBox(height: 6),
-      Text(
-        hasGenerated
-            ? 'Generate another set or return to practice.'
-            : 'Choose a subject and topic to create a practice set.',
-        textAlign: TextAlign.center,
-        style: const TextStyle(color: _generationMuted),
-      ),
-    ],
-  );
+        const SizedBox(height: 10),
+        Text(
+          hasGenerated ? 'No questions left to review' : 'Ready when you are',
+          style: theme.textTheme.titleSmall,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          hasGenerated
+              ? 'Generate another set or return to practice.'
+              : 'Choose a subject and topic to create a practice set.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
 }

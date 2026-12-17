@@ -59,8 +59,10 @@ class GradingService {
       return false;
     }
 
+    // The small epsilon keeps boundary answers such as 9.7 for 9.8 ± 0.1
+    // from failing because of floating-point rounding.
     return (userValue - targetValue).abs() <=
-        (question.numericalTolerance ?? 0.001);
+        (question.numericalTolerance ?? 0.001) + 1e-9;
   }
 
   bool _matchesText(dynamic userAnswer, dynamic correctAnswer) {
