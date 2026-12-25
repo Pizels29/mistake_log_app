@@ -64,7 +64,8 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
     super.initState();
     final existing = widget.mistake;
     final store = widget.store;
-    _classId = existing != null &&
+    _classId =
+        existing != null &&
             store.classes.any((entry) => entry.id == existing.classId)
         ? existing.classId
         : MistakeStore.unassignedClassId;
@@ -214,7 +215,8 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _photoError = 'Could not load that photo. Try again or paste text instead.';
+        _photoError =
+            'Could not load that photo. Try again or paste text instead.';
       });
     }
   }
@@ -229,17 +231,14 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: const Icon(Icons.photo_library_outlined),
                 title: const Text('Choose from gallery'),
                 onTap: () => Navigator.of(context).pop('gallery'),
               ),
               ListTile(
-                leading: const Icon(Icons.photo_camera_outlined),
                 title: const Text('Take a photo'),
                 onTap: () => Navigator.of(context).pop('camera'),
               ),
               ListTile(
-                leading: const Icon(Icons.delete_outline_rounded),
                 title: const Text('Remove photo'),
                 onTap: () => Navigator.of(context).pop('remove'),
               ),
@@ -312,10 +311,8 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
     final result = await showModalBottomSheet<Set<String>>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => CollectionsSheet(
-        store: widget.store,
-        selected: _collectionIds,
-      ),
+      builder: (_) =>
+          CollectionsSheet(store: widget.store, selected: _collectionIds),
     );
     if (result != null && mounted) {
       setState(() => _collectionIds = result);
@@ -340,8 +337,7 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
           if (numericalAnswer == null || !numericalAnswer.isFinite) {
             setState(() {
               _saving = false;
-              _error =
-                  'Enter a valid number for the numerical answer, or leave it empty.';
+              _error = 'Enter a valid number for the numerical answer, or leave it empty.';
             });
             return;
           }
@@ -373,9 +369,7 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
           options.add(text);
           if (_correctIndexes.contains(index)) correct.add(nextIndex);
         }
-        final distinct = {
-          for (final option in options) option.toLowerCase(),
-        };
+        final distinct = {for (final option in options) option.toLowerCase()};
         if (distinct.length != options.length) {
           setState(() {
             _saving = false;
@@ -458,12 +452,14 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final store = widget.store;
     final subjects = store.classes;
     final existing = widget.mistake;
     final topicSuggestions = store.topicsFor(_classId);
     final collections = {
-      for (final collection in store.collections) collection.id: collection.name,
+      for (final collection in store.collections)
+        collection.id: collection.name,
     };
     final selectedCollections = [
       for (final id in _collectionIds)
@@ -473,9 +469,13 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(existing == null ? 'Add mistake' : 'Edit mistake'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, color: colors.border),
+        ),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 10),
+            padding: const EdgeInsets.only(right: 12),
             child: TextButton(
               key: const ValueKey('save-mistake-appbar-button'),
               onPressed: _saving ? null : _save,
@@ -492,18 +492,18 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
             padding: EdgeInsets.zero,
             children: [
               PageWidth(
-                maxWidth: 820,
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+                maxWidth: 800,
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       existing == null
-                          ? 'Capture what happened while it is still fresh.'
-                          : 'Update the question, answer, or notes.',
+                          ? 'Capture the question and where your reasoning diverged.'
+                          : 'Update the prompt, solution, or review notes.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
                     _buildQuestionCard(context),
                     _buildClassifyCard(
                       context,
@@ -519,11 +519,10 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
                     ],
                     SizedBox(
                       width: double.infinity,
-                      child: FilledButton.icon(
+                      child: FilledButton(
                         key: const ValueKey('save-mistake-button'),
                         onPressed: _saving ? null : _save,
-                        icon: const Icon(Icons.check_rounded, size: 18),
-                        label: Text(
+                        child: Text(
                           _saving
                               ? 'Saving…'
                               : existing == null
@@ -549,7 +548,7 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
     child: SurfaceCard(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -571,7 +570,8 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
     final theme = Theme.of(context);
     return _card(
       title: 'Question',
-      subtitle: 'Write or paste the problem. Add a photo if it helps.',
+      subtitle:
+          'Write or paste the problem. Attach a diagram or photo if useful.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -591,27 +591,25 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
                 ? 'Add the question or problem text.'
                 : null,
           ),
+          const SizedBox(height: 6),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              OutlinedButton.icon(
+              OutlinedButton(
                 key: const ValueKey('paste-prompt-button'),
                 onPressed: _pasteIntoPrompt,
-                icon: const Icon(Icons.content_paste_rounded, size: 16),
-                label: const Text('Paste text'),
+                child: const Text('Paste text'),
               ),
               if (_photoBytes == null) ...[
-                OutlinedButton.icon(
+                OutlinedButton(
                   key: const ValueKey('add-photo-button'),
                   onPressed: () => _pickImage(ImageSource.gallery),
-                  icon: const Icon(Icons.add_a_photo_outlined, size: 16),
-                  label: const Text('Add photo'),
+                  child: const Text('Add photo'),
                 ),
-                OutlinedButton.icon(
+                OutlinedButton(
                   onPressed: () => _pickImage(ImageSource.camera),
-                  icon: const Icon(Icons.photo_camera_outlined, size: 16),
-                  label: const Text('Camera'),
+                  child: const Text('Camera'),
                 ),
               ],
             ],
@@ -623,11 +621,11 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
               height: 190,
               decoration: BoxDecoration(
                 color: colors.surfaceRaised,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: colors.border),
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 child: Image.memory(_photoBytes!, fit: BoxFit.contain),
               ),
             ),
@@ -635,18 +633,15 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
             Wrap(
               spacing: 4,
               children: [
-                TextButton.icon(
+                TextButton(
                   key: const ValueKey('change-photo-button'),
                   onPressed: _showPhotoOptions,
-                  icon: const Icon(Icons.photo_library_outlined, size: 16),
-                  label: const Text('Change photo'),
+                  child: const Text('Change photo'),
                 ),
                 TextButton(
                   key: const ValueKey('remove-photo-button'),
                   onPressed: () => setState(() => _photoBytes = null),
-                  style: TextButton.styleFrom(
-                    foregroundColor: colors.danger,
-                  ),
+                  style: TextButton.styleFrom(foregroundColor: colors.danger),
                   child: const Text('Remove'),
                 ),
               ],
@@ -691,13 +686,13 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
               });
             },
           ),
+          const SizedBox(height: 4),
           Align(
             alignment: Alignment.centerLeft,
-            child: TextButton.icon(
+            child: TextButton(
               key: const ValueKey('manage-subjects-button'),
               onPressed: _openSubjects,
-              icon: const Icon(Icons.tune_rounded, size: 16),
-              label: const Text('Manage subjects'),
+              child: const Text('Manage subjects'),
             ),
           ),
           const SizedBox(height: 6),
@@ -713,7 +708,7 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
           if (topicSuggestions.isNotEmpty) ...[
             const SizedBox(height: 8),
             Wrap(
-              spacing: 7,
+              spacing: 6,
               runSpacing: 6,
               children: [
                 for (final topic in topicSuggestions.take(6))
@@ -735,15 +730,15 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
     return _card(
       title: 'Answer and solution',
       subtitle:
-          'Pick a question type. Incomplete answers still work as '
+          'Select a format. Questions without an auto-graded answer act as '
           'self-check cards.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _label(context, 'Question type'),
           Wrap(
-            spacing: 7,
-            runSpacing: 7,
+            spacing: 6,
+            runSpacing: 6,
             children: [
               for (final type in MistakeQuestionType.values)
                 ChoiceChip(
@@ -766,7 +761,7 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
             maxLines: 6,
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(
-              hintText: 'Show the correct steps or the key idea.',
+              hintText: 'Show the correct derivation or key principle.',
             ),
           ),
         ],
@@ -781,11 +776,11 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
     MistakeQuestionType.numerical => _numericalFields(context),
     MistakeQuestionType.openEnded => _modelAnswerField(
       context,
-      helper: 'Shown after you answer during practice. You check your own work.',
+      helper: 'Shown after you answer during practice for self-assessment.',
     ),
     MistakeQuestionType.imageBased => _modelAnswerField(
       context,
-      helper: 'Practice shows the photo. You check your own answer against this.',
+      helper: 'Practice displays the photo; compare your work against this.',
     ),
   };
 
@@ -799,8 +794,8 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
         _label(context, 'Answer options'),
         Text(
           multiple
-              ? 'Tap the boxes to mark all correct options.'
-              : 'Tap the circle to mark the correct option.',
+              ? 'Select every correct option.'
+              : 'Select the correct option.',
           style: theme.textTheme.bodySmall,
         ),
         const SizedBox(height: 10),
@@ -816,32 +811,27 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
                   child: InkWell(
                     key: ValueKey('correct-toggle-$index'),
                     onTap: () => _toggleCorrect(index),
-                    borderRadius: BorderRadius.circular(9),
+                    borderRadius: BorderRadius.circular(8),
                     child: Container(
                       width: 34,
                       height: 34,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: _correctIndexes.contains(index)
-                            ? colors.success.withValues(alpha: 0.16)
+                            ? colors.accent
                             : colors.surfaceRaised,
-                        shape: multiple
-                            ? BoxShape.rectangle
-                            : BoxShape.circle,
-                        borderRadius: multiple
-                            ? BorderRadius.circular(9)
-                            : null,
+                        borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color: _correctIndexes.contains(index)
-                              ? colors.success
-                              : colors.borderStrong,
+                              ? colors.accent
+                              : colors.border,
                         ),
                       ),
                       child: _correctIndexes.contains(index)
                           ? Icon(
                               Icons.check_rounded,
-                              size: 17,
-                              color: colors.success,
+                              size: 16,
+                              color: colors.onAccent,
                             )
                           : Text(
                               String.fromCharCode(65 + index),
@@ -865,18 +855,17 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
                   onPressed: _optionControllers.length <= 2
                       ? null
                       : () => _removeOption(index),
-                  icon: const Icon(Icons.close_rounded, size: 18),
+                  icon: const Icon(Icons.close_rounded, size: 17),
                 ),
               ],
             ),
           ),
         Align(
           alignment: Alignment.centerLeft,
-          child: TextButton.icon(
+          child: TextButton(
             key: const ValueKey('add-option-button'),
             onPressed: _optionControllers.length >= 8 ? null : _addOption,
-            icon: const Icon(Icons.add_rounded, size: 17),
-            label: const Text('Add option'),
+            child: const Text('+ Add option'),
           ),
         ),
       ],
@@ -962,7 +951,7 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
           maxLines: 7,
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(
-            hintText: 'Write the answer you should have given.',
+            hintText: 'Write the ideal answer.',
             helperText: helper,
             helperMaxLines: 3,
             alignLabelWithHint: true,
@@ -974,7 +963,7 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
 
   Widget _buildAttemptCard(BuildContext context) => _card(
     title: 'Your attempt',
-    subtitle: 'Optional notes about what you did and why it went wrong.',
+    subtitle: 'Optional notes on what you submitted and why it missed.',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -986,7 +975,7 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
           maxLines: 5,
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(
-            hintText: 'What you wrote or picked.',
+            hintText: 'What you wrote or selected.',
           ),
         ),
         const SizedBox(height: 14),
@@ -998,7 +987,7 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
           maxLines: 5,
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(
-            hintText: 'e.g. I forgot to flip the inequality sign.',
+            hintText: 'e.g. Forgot to reverse the inequality sign.',
           ),
         ),
         const SizedBox(height: 14),
@@ -1010,7 +999,7 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
           maxLines: 5,
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(
-            hintText: 'Anything you want to remember next time.',
+            hintText: 'Reminders for future practice.',
           ),
         ),
       ],
@@ -1028,7 +1017,7 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
         children: [
           _label(context, 'Difficulty'),
           Wrap(
-            spacing: 7,
+            spacing: 6,
             runSpacing: 6,
             children: [
               for (final difficulty in MistakeDifficulty.values)
@@ -1047,7 +1036,7 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
           const SizedBox(height: 16),
           _label(context, 'Priority'),
           Wrap(
-            spacing: 7,
+            spacing: 6,
             runSpacing: 6,
             children: [
               for (final priority in MistakePriority.values)
@@ -1063,7 +1052,7 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
           _label(context, 'Tags'),
           if (_tags.isNotEmpty) ...[
             Wrap(
-              spacing: 7,
+              spacing: 6,
               runSpacing: 6,
               children: [
                 for (final tag in _tags)
@@ -1086,25 +1075,22 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
                   decoration: const InputDecoration(hintText: 'Add a tag'),
                 ),
               ),
-              IconButton(
+              const SizedBox(width: 6),
+              OutlinedButton(
                 key: const ValueKey('add-tag-button'),
-                tooltip: 'Add tag',
                 onPressed: _addTag,
-                icon: const Icon(Icons.add_circle_outline_rounded),
+                child: const Text('Add'),
               ),
             ],
           ),
           if (_tagSuggestions.isNotEmpty) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Wrap(
-              spacing: 7,
+              spacing: 6,
               runSpacing: 6,
               children: [
                 for (final tag in _tagSuggestions)
-                  ActionChip(
-                    label: Text(tag),
-                    onPressed: () => _addTag(tag),
-                  ),
+                  ActionChip(label: Text(tag), onPressed: () => _addTag(tag)),
               ],
             ),
           ],
@@ -1112,7 +1098,7 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
           _label(context, 'Collections'),
           if (selectedCollections.isNotEmpty) ...[
             Wrap(
-              spacing: 7,
+              spacing: 6,
               runSpacing: 6,
               children: [
                 for (final entry in selectedCollections)
@@ -1125,11 +1111,10 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
             ),
             const SizedBox(height: 8),
           ],
-          OutlinedButton.icon(
+          OutlinedButton(
             key: const ValueKey('editor-collections-button'),
             onPressed: _pickCollections,
-            icon: const Icon(Icons.folder_outlined, size: 16),
-            label: Text(
+            child: Text(
               selectedCollections.isEmpty
                   ? 'Choose collections'
                   : 'Edit collections',
@@ -1141,7 +1126,7 @@ class _MistakeEditorScreenState extends State<MistakeEditorScreen> {
             key: const ValueKey('mistake-source-field'),
             controller: _sourceController,
             decoration: const InputDecoration(
-              hintText: 'e.g. Unit 3 quiz, question 4',
+              hintText: 'e.g. Midterm 1, problem 4',
             ),
           ),
         ],

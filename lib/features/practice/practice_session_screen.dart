@@ -283,11 +283,12 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     if (widget.items.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: const Text('Practice')),
         body: const EmptyState(
-          icon: Icons.school_outlined,
+          icon: Icons.check_circle_outline_rounded,
           title: 'Nothing to practice',
           message: 'This session has no questions.',
         ),
@@ -303,10 +304,14 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(_finished ? 'Session summary' : 'Practice'),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1),
+            child: Divider(height: 1, color: colors.border),
+          ),
           actions: [
             if (!_finished && _submitted.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsets.only(right: 10),
                 child: TextButton(
                   key: const ValueKey('finish-session-button'),
                   onPressed: _saving ? null : _confirmFinish,
@@ -345,8 +350,8 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
       padding: EdgeInsets.zero,
       children: [
         PageWidth(
-          maxWidth: 760,
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
+          maxWidth: 740,
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 36),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -354,19 +359,23 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                 children: [
                   Text(
                     'Question ${_index + 1} of $total',
-                    style: theme.textTheme.labelLarge,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                   const Spacer(),
                   Text(
                     '${_submitted.length} answered',
-                    style: theme.textTheme.bodySmall,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 8),
               ProgressBar(
                 value: total == 0 ? 0 : _submitted.length / total,
-                height: 5,
+                height: 3.5,
               ),
               const SizedBox(height: 12),
               SingleChildScrollView(
@@ -382,13 +391,10 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                 spacing: 6,
                 runSpacing: 6,
                 children: [
-                  Pill(label: subjectName, color: colors.accent),
+                  Pill(label: subjectName),
                   Pill(label: item.displayTopic),
                   if (selfAssessed)
-                    const Pill(
-                      label: 'Self-check',
-                      icon: Icons.fact_check_outlined,
-                    )
+                    const Pill(label: 'Self-check')
                   else
                     Pill(label: item.type.label),
                   if (record != null)
@@ -400,7 +406,7 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
               ),
               const SizedBox(height: 12),
               SurfaceCard(
-                padding: const EdgeInsets.all(18),
+                padding: const EdgeInsets.all(20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -410,18 +416,18 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                         height: 200,
                         decoration: BoxDecoration(
                           color: colors.surfaceRaised,
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(10),
                           border: Border.all(color: colors.border),
                         ),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(10),
                           child: Image.memory(
                             item.imageBytes!,
                             fit: BoxFit.contain,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 16),
                     ],
                     Text(
                       item.displayPrompt,
@@ -431,7 +437,7 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                         fontWeight: FontWeight.w500,
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 20),
                     _buildInput(context, item, record),
                     if (_finishError != null) ...[
                       const SizedBox(height: 12),
@@ -443,16 +449,10 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                       const SizedBox(height: 14),
                       SizedBox(
                         width: double.infinity,
-                        child: FilledButton.icon(
+                        child: FilledButton(
                           key: const ValueKey('practice-next-button'),
                           onPressed: _goNext,
-                          icon: Icon(
-                            allAnswered
-                                ? Icons.flag_outlined
-                                : Icons.arrow_forward_rounded,
-                            size: 18,
-                          ),
-                          label: Text(
+                          child: Text(
                             allAnswered ? 'Finish session' : 'Next question',
                           ),
                         ),
@@ -471,63 +471,50 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                             ? Row(
                                 children: [
                                   Expanded(
-                                    child: FilledButton.icon(
+                                    child: FilledButton(
                                       key: const ValueKey(
                                         'self-correct-button',
                                       ),
                                       onPressed: _saving
                                           ? null
                                           : () => _submitSelf(item, true),
-                                      icon: const Icon(
-                                        Icons.check_rounded,
-                                        size: 18,
-                                      ),
-                                      label: const Text('I got it right'),
+                                      child: const Text('I got it right'),
                                     ),
                                   ),
                                   const SizedBox(width: 10),
                                   Expanded(
-                                    child: OutlinedButton.icon(
+                                    child: OutlinedButton(
                                       key: const ValueKey('self-wrong-button'),
                                       onPressed: _saving
                                           ? null
                                           : () => _submitSelf(item, false),
-                                      icon: const Icon(
-                                        Icons.close_rounded,
-                                        size: 18,
-                                      ),
-                                      label: const Text('I missed it'),
+                                      child: const Text('I missed it'),
                                     ),
                                   ),
                                 ],
                               )
                             : SizedBox(
                                 width: double.infinity,
-                                child: FilledButton.icon(
+                                child: FilledButton(
                                   key: const ValueKey('show-answer-button'),
                                   onPressed: _saving
                                       ? null
                                       : () => setState(
                                           () => _revealed.add(_index),
                                         ),
-                                  icon: const Icon(
-                                    Icons.visibility_outlined,
-                                    size: 18,
-                                  ),
-                                  label: const Text('Show answer'),
+                                  child: const Text('Show answer'),
                                 ),
                               )
                       else
                         SizedBox(
                           width: double.infinity,
-                          child: FilledButton.icon(
+                          child: FilledButton(
                             key: const ValueKey('submit-answer-button'),
                             onPressed:
                                 _saving || !PracticeGrader.canSubmit(item, raw)
                                 ? null
                                 : () => _submitAuto(item),
-                            icon: const Icon(Icons.check_rounded, size: 18),
-                            label: Text(_saving ? 'Saving…' : 'Submit answer'),
+                            child: Text(_saving ? 'Saving…' : 'Submit answer'),
                           ),
                         ),
                     ],
@@ -550,14 +537,14 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
     var foreground = colors.textMuted;
     if (record != null) {
       final tint = record.isCorrect ? colors.success : colors.danger;
-      background = tint.withValues(alpha: 0.14);
-      border = tint.withValues(alpha: 0.5);
+      background = tint.withValues(alpha: 0.1);
+      border = tint.withValues(alpha: 0.45);
       foreground = tint;
     }
     if (current) {
-      background = colors.accentSoft;
+      background = colors.accent;
       border = colors.accent;
-      foreground = colors.accent;
+      foreground = colors.onAccent;
     }
     return Padding(
       padding: const EdgeInsets.only(right: 6),
@@ -566,22 +553,23 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
         child: InkWell(
           key: ValueKey('practice-navigator-$i'),
           onTap: () => _goTo(i),
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(7),
           child: Container(
-            width: 34,
-            height: 34,
+            width: 30,
+            height: 30,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: background,
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(color: border, width: current ? 1.5 : 1),
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(color: border),
             ),
             child: Text(
               '${i + 1}',
               style: TextStyle(
                 color: foreground,
-                fontSize: 12,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
@@ -606,7 +594,6 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                 index: i,
                 text: item.options[i],
                 selected: _draftChoice[_index] == i,
-                multiple: false,
                 correct: item.correctOptionIndexes.contains(i),
                 showResult:
                     record != null ||
@@ -629,7 +616,6 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                 index: i,
                 text: item.options[i],
                 selected: selected.contains(i),
-                multiple: true,
                 correct: item.correctOptionIndexes.contains(i),
                 showResult:
                     record != null ||
@@ -663,7 +649,7 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
         hintText: item.type == MistakeQuestionType.numerical
             ? 'Type a number'
             : selfAssessed
-            ? 'Write your answer before you check it.'
+            ? 'Write your answer before revealing the solution.'
             : 'Type your answer',
       ),
     );
@@ -688,57 +674,57 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
         if (_submitted[i] != null && !_submitted[i]!.isCorrect) i,
     ];
     final message = answered == 0
-        ? 'No questions were answered this time.'
+        ? 'No questions were answered in this session.'
         : missed == 0 && skipped == 0
-        ? 'Perfect round. Every answer was correct.'
+        ? 'Every question answered accurately.'
         : ratio >= 0.7
-        ? 'Solid work. Review the misses so they come back sooner.'
-        : 'Good practice. The missed questions are now scheduled sooner.';
+        ? 'Missed items have been rescheduled sooner.'
+        : 'Review intervals updated based on your results.';
 
     return ListView(
       padding: EdgeInsets.zero,
       children: [
         PageWidth(
-          maxWidth: 760,
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
+          maxWidth: 740,
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 36),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SurfaceCard(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(22),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Session complete', style: theme.textTheme.bodySmall),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Text(
                       formatPercent(ratio),
                       style: theme.textTheme.displaySmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 40,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 38,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 4),
                     Text(
                       '$correct of $answered answered correctly',
                       style: theme.textTheme.bodyMedium,
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     ProgressBar(
                       value: ratio,
-                      height: 8,
+                      height: 4,
                       color: ratio >= 0.7
                           ? colors.success
                           : ratio >= 0.4
                           ? colors.warning
                           : colors.danger,
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     Text(message, style: theme.textTheme.bodySmall),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
                     Wrap(
-                      spacing: 22,
-                      runSpacing: 10,
+                      spacing: 26,
+                      runSpacing: 12,
                       children: [
                         _SummaryStat(label: 'Correct', value: '$correct'),
                         _SummaryStat(label: 'Missed', value: '$missed'),
@@ -758,8 +744,8 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                 const SizedBox(height: 12),
                 MessageBanner(message: _finishError!, isError: true),
               ],
-              const SizedBox(height: 18),
-              Text('Question review', style: theme.textTheme.titleLarge),
+              const SizedBox(height: 20),
+              Text('Question review', style: theme.textTheme.titleMedium),
               const SizedBox(height: 10),
               for (var i = 0; i < widget.items.length; i++)
                 Padding(
@@ -770,13 +756,13 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                     record: _submitted[i],
                   ),
                 ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Wrap(
                 spacing: 10,
                 runSpacing: 10,
                 children: [
                   if (retryIndexes.isNotEmpty)
-                    FilledButton.icon(
+                    FilledButton(
                       key: const ValueKey('retry-incorrect-button'),
                       onPressed: _saving
                           ? null
@@ -796,8 +782,7 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                                 ),
                               );
                             },
-                      icon: const Icon(Icons.replay_rounded, size: 18),
-                      label: Text('Retry missed (${retryIndexes.length})'),
+                      child: Text('Retry missed (${retryIndexes.length})'),
                     ),
                   OutlinedButton(
                     key: const ValueKey('session-done-button'),
@@ -806,13 +791,6 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                   ),
                 ],
               ),
-              if (retryIndexes.isEmpty) ...[
-                const SizedBox(height: 8),
-                Text(
-                  'Nothing to retry from this session.',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
             ],
           ),
         ),
@@ -834,8 +812,13 @@ class _SummaryStat extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: theme.textTheme.labelMedium),
-        const SizedBox(height: 2),
-        Text(value, style: theme.textTheme.titleMedium),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
       ],
     );
   }
@@ -846,7 +829,6 @@ class _OptionTile extends StatelessWidget {
     required this.index,
     required this.text,
     required this.selected,
-    required this.multiple,
     required this.correct,
     required this.showResult,
     required this.enabled,
@@ -856,7 +838,6 @@ class _OptionTile extends StatelessWidget {
   final int index;
   final String text;
   final bool selected;
-  final bool multiple;
   final bool correct;
   final bool showResult;
   final bool enabled;
@@ -867,83 +848,76 @@ class _OptionTile extends StatelessWidget {
     final colors = AppColors.of(context);
     final theme = Theme.of(context);
     var borderColor = colors.border;
-    var background = colors.surfaceRaised;
+    var background = colors.surface;
+    var badgeBackground = colors.surfaceRaised;
+    var badgeBorder = colors.border;
+    var badgeForeground = colors.textMuted;
+
     if (showResult) {
       if (correct) {
-        borderColor = colors.success;
-        background = colors.success.withValues(alpha: 0.13);
+        borderColor = colors.success.withValues(alpha: 0.65);
+        background = colors.success.withValues(alpha: 0.08);
+        badgeBackground = colors.success;
+        badgeBorder = colors.success;
+        badgeForeground = Colors.white;
       } else if (selected) {
-        borderColor = colors.danger;
-        background = colors.danger.withValues(alpha: 0.12);
+        borderColor = colors.danger.withValues(alpha: 0.65);
+        background = colors.danger.withValues(alpha: 0.08);
+        badgeBackground = colors.danger;
+        badgeBorder = colors.danger;
+        badgeForeground = Colors.white;
       }
     } else if (selected) {
-      borderColor = colors.accent;
-      background = colors.accentSoft;
-    }
-
-    Widget indicator;
-    if (showResult && correct) {
-      indicator = Icon(
-        Icons.check_circle_rounded,
-        size: 20,
-        color: colors.success,
-      );
-    } else if (showResult && selected) {
-      indicator = Icon(Icons.cancel_rounded, size: 20, color: colors.danger);
-    } else if (selected) {
-      indicator = Icon(
-        multiple ? Icons.check_box_rounded : Icons.radio_button_checked_rounded,
-        size: 20,
-        color: colors.accent,
-      );
-    } else {
-      indicator = Icon(
-        multiple
-            ? Icons.check_box_outline_blank_rounded
-            : Icons.radio_button_unchecked_rounded,
-        size: 20,
-        color: colors.textMuted,
-      );
+      borderColor = colors.borderStrong;
+      background = colors.surfaceRaised;
+      badgeBackground = colors.accent;
+      badgeBorder = colors.accent;
+      badgeForeground = colors.onAccent;
     }
 
     return Material(
       color: background,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: borderColor,
-          width: selected || (showResult && correct) ? 1.4 : 1,
-        ),
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: borderColor),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: ValueKey('practice-option-$index'),
         onTap: enabled ? onTap : null,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
+              Container(
                 width: 22,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 1),
-                  child: Text(
-                    String.fromCharCode(65 + index),
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: colors.textMuted,
-                    ),
+                height: 22,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: badgeBackground,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: badgeBorder),
+                ),
+                child: Text(
+                  String.fromCharCode(65 + index),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: badgeForeground,
                   ),
                 ),
               ),
+              const SizedBox(width: 11),
               Expanded(
-                child: Text(
-                  text,
-                  style: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Text(
+                    text,
+                    style: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
-              indicator,
             ],
           ),
         ),
@@ -966,7 +940,7 @@ class _ExpectedBox extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: colors.surfaceRaised,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: colors.border),
       ),
       child: Column(
@@ -989,8 +963,7 @@ class _ExpectedBox extends StatelessWidget {
           ],
           const SizedBox(height: 10),
           Text(
-            'Compare your answer with this, then mark yourself honestly. '
-            'Your choice sets the next review date.',
+            'Compare your response against the expected solution to schedule the next review.',
             style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
           ),
         ],
@@ -1016,28 +989,26 @@ class _FeedbackPanel extends StatelessWidget {
     final yourAnswer = PracticeGrader.answerLabel(item, record.answer);
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: tint.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: tint.withValues(alpha: 0.4)),
+        color: colors.surfaceRaised,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: tint.withValues(alpha: 0.45)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(
-                record.isCorrect
-                    ? Icons.check_circle_rounded
-                    : Icons.highlight_off_rounded,
-                size: 18,
-                color: tint,
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
               ),
-              const SizedBox(width: 7),
+              const SizedBox(width: 8),
               Text(
                 title,
-                style: theme.textTheme.titleSmall?.copyWith(color: tint),
+                style: theme.textTheme.titleSmall?.copyWith(color: colors.text),
               ),
             ],
           ),
@@ -1045,9 +1016,9 @@ class _FeedbackPanel extends StatelessWidget {
             const SizedBox(height: 8),
             Text('Your answer: $yourAnswer', style: theme.textTheme.bodySmall),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Text('Expected answer', style: theme.textTheme.labelMedium),
-          const SizedBox(height: 2),
+          const SizedBox(height: 3),
           Text(
             item.expectedAnswerText,
             style: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
@@ -1055,7 +1026,7 @@ class _FeedbackPanel extends StatelessWidget {
           if (item.explanation.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text('Explanation', style: theme.textTheme.labelMedium),
-            const SizedBox(height: 2),
+            const SizedBox(height: 3),
             Text(
               item.explanation,
               style: theme.textTheme.bodySmall?.copyWith(
@@ -1085,16 +1056,11 @@ class _SummaryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final theme = Theme.of(context);
-    final tint = record == null
+    final dotColor = record == null
         ? colors.textMuted
         : record!.isCorrect
         ? colors.success
         : colors.danger;
-    final icon = record == null
-        ? Icons.remove_circle_outline_rounded
-        : record!.isCorrect
-        ? Icons.check_circle_outline_rounded
-        : Icons.cancel_outlined;
     final label = record == null
         ? 'Skipped'
         : record!.selfAssessed
@@ -1104,15 +1070,17 @@ class _SummaryRow extends StatelessWidget {
         : 'Missed';
     final showExpected = record == null || !record!.isCorrect;
     return SurfaceCard(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: Icon(icon, size: 18, color: tint),
+          Container(
+            width: 6,
+            height: 6,
+            margin: const EdgeInsets.only(top: 6),
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1124,10 +1092,7 @@ class _SummaryRow extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   '${item.displayTopic} · $label',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: tint,
-                    fontSize: 11.5,
-                  ),
+                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
                 ),
                 if (showExpected) ...[
                   const SizedBox(height: 4),

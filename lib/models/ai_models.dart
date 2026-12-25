@@ -92,7 +92,9 @@ class MistakeAnalysis {
 
   factory MistakeAnalysis.fromMap(Map<dynamic, dynamic> map) => MistakeAnalysis(
     concept: map['concept'] as String? ?? '',
-    confirmedFacts: List<String>.from(map['confirmedFacts'] as List? ?? const []),
+    confirmedFacts: List<String>.from(
+      map['confirmedFacts'] as List? ?? const [],
+    ),
     reasoningError: map['reasoningError'] as String? ?? '',
     likelyCauses: [
       for (final row in map['likelyCauses'] as List? ?? const [])
@@ -105,7 +107,8 @@ class MistakeAnalysis {
       map['suggestedApproach'] as List? ?? const [],
     ),
     reviewTopics: List<String>.from(map['reviewTopics'] as List? ?? const []),
-    generatedAt: DateTime.tryParse(map['generatedAt'] as String? ?? '') ??
+    generatedAt:
+        DateTime.tryParse(map['generatedAt'] as String? ?? '') ??
         DateTime.now(),
     model: map['model'] as String?,
   );
@@ -179,7 +182,8 @@ class WeaknessReport {
       for (final row in map['patterns'] as List? ?? const [])
         if (row is Map) WeaknessPattern.fromMap(row),
     ],
-    generatedAt: DateTime.tryParse(map['generatedAt'] as String? ?? '') ??
+    generatedAt:
+        DateTime.tryParse(map['generatedAt'] as String? ?? '') ??
         DateTime.now(),
     model: map['model'] as String?,
   );

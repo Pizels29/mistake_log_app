@@ -97,10 +97,7 @@ void main() {
     expect(afterWrong.easeFactor, lessThan(mastered.easeFactor));
     expect(afterWrong.lastAttemptWasCorrect, isFalse);
     expect(afterWrong.dueAt, wrongAt.add(const Duration(days: 1)));
-    expect(
-      afterWrong.isDueAt(wrongAt.add(const Duration(hours: 23))),
-      isFalse,
-    );
+    expect(afterWrong.isDueAt(wrongAt.add(const Duration(hours: 23))), isFalse);
     expect(afterWrong.isDueAt(wrongAt.add(const Duration(days: 1))), isTrue);
   });
 

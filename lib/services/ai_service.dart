@@ -51,6 +51,11 @@ class ProxyAiService implements AiService {
     required this.endpoint,
     http.Client? client,
     this.authorization,
+    this.apiKey,
+    this.endpointProvider,
+    this.authorizationProvider,
+    this.authorizationAsyncProvider,
+    this.apiKeyProvider,
     this.timeout = const Duration(seconds: 45),
     this.cacheTtl = const Duration(hours: 24),
     DateTime Function()? now,
@@ -74,8 +79,13 @@ class ProxyAiService implements AiService {
   final Uri? endpoint;
 
   /// Optional bearer token for the proxy. With a Supabase Edge Function this
-  /// is the public anon key, which lets the gateway verify the request.
+  /// is either the signed-in user's access token or the public anon key.
   final String? authorization;
+  final String? apiKey;
+  final Uri? Function()? endpointProvider;
+  final String? Function()? authorizationProvider;
+  final Future<String?> Function()? authorizationAsyncProvider;
+  final String? Function()? apiKeyProvider;
   final Duration timeout;
   final Duration cacheTtl;
   final http.Client _client;
@@ -99,7 +109,7 @@ class ProxyAiService implements AiService {
   }
 
   Uri? get validEndpoint {
-    final target = endpoint;
+    final target = endpointProvider != null ? endpointProvider!() : endpoint;
     if (target == null ||
         !target.isAbsolute ||
         target.host.isEmpty ||
@@ -251,12 +261,19 @@ class ProxyAiService implements AiService {
     final target = validEndpoint;
     if (target == null) {
       throw const AiException(
-        'AI is not configured. Set AI_PROXY_URL to your AI proxy endpoint and rebuild the app.',
+        'AI is not configured. Connect your Supabase project in the app settings.',
         isConfigurationError: true,
       );
     }
 
-    final token = authorization?.trim() ?? '';
+    final rawToken = authorizationAsyncProvider != null
+        ? await authorizationAsyncProvider!()
+        : authorizationProvider != null
+        ? authorizationProvider!()
+        : authorization;
+    final token = rawToken?.trim() ?? '';
+    final rawKey = apiKeyProvider != null ? apiKeyProvider!() : apiKey;
+    final keyHeader = rawKey?.trim() ?? '';
     late final http.Response response;
     try {
       response = await _client
@@ -266,6 +283,7 @@ class ProxyAiService implements AiService {
               'content-type': 'application/json',
               'accept': 'application/json',
               if (token.isNotEmpty) 'authorization': 'Bearer $token',
+              if (keyHeader.isNotEmpty) 'apikey': keyHeader,
             },
             body: jsonEncode(payload),
           )
@@ -285,21 +303,35 @@ class ProxyAiService implements AiService {
     }
 
     final status = response.statusCode;
+    String? upstreamError;
+    if (status < 200 || status >= 300) {
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map &&
+            decoded['error'] is String &&
+            (decoded['error'] as String).trim().isNotEmpty) {
+          upstreamError = (decoded['error'] as String).trim();
+        }
+      } on FormatException {
+        // Ignore non-JSON error body.
+      }
+    }
     if (status == 401 || status == 403) {
-      throw const AiException(
-        'The AI service rejected the request. Check the proxy endpoint and its access rules.',
+      throw AiException(
+        upstreamError ?? 'The AI service rejected the request. Check the proxy endpoint and its access rules.',
       );
     }
     if (status == 429) {
-      throw const AiException(
-        'The AI service is busy. Wait a moment and try again.',
+      throw AiException(
+        upstreamError ?? 'The AI service is busy. Wait a moment and try again.',
       );
     }
     if (status < 200 || status >= 300) {
       throw AiException(
-        status >= 500
-            ? 'The AI service is unavailable right now. Please try again.'
-            : 'The AI service returned HTTP $status. Please try again.',
+        upstreamError ??
+            (status >= 500
+                ? 'The AI service is unavailable right now. Please try again.'
+                : 'The AI service returned HTTP $status. Please try again.'),
       );
     }
     if (response.body.trim().isEmpty) {

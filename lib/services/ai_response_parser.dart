@@ -9,7 +9,11 @@ class AiResponseParser {
   static MistakeAnalysis parseAnalysis(String body, {DateTime? now}) {
     final raw = _decodeObject(body, 'analysis');
     final concept = _requiredText(raw, 'concept', maxLength: 240);
-    final reasoningError = _requiredText(raw, 'reasoningError', maxLength: 2000);
+    final reasoningError = _requiredText(
+      raw,
+      'reasoningError',
+      maxLength: 2000,
+    );
     final confirmedFacts = _textList(
       raw['confirmedFacts'],
       'confirmedFacts',
@@ -79,20 +83,25 @@ class AiResponseParser {
     for (var index = 0; index < patternRows.length; index++) {
       final row = patternRows[index];
       if (row is! Map) {
-        throw AiException(
-          'The AI weakness pattern ${index + 1} is not valid.',
-        );
+        throw AiException('The AI weakness pattern ${index + 1} is not valid.');
       }
       final topic = _requiredText(row, 'topic', maxLength: 200);
       final evidence = _requiredText(row, 'evidence', maxLength: 1200);
-      final recommendation = _requiredText(row, 'recommendation', maxLength: 1200);
+      final recommendation = _requiredText(
+        row,
+        'recommendation',
+        maxLength: 1200,
+      );
       final count = row['mistakeCount'];
       if (count is! num || count < 0 || count != count.roundToDouble()) {
         throw AiException(
           'The AI weakness pattern ${index + 1} has an invalid mistake count.',
         );
       }
-      final confidence = _confidence(row['confidence'], 'weakness pattern ${index + 1}');
+      final confidence = _confidence(
+        row['confidence'],
+        'weakness pattern ${index + 1}',
+      );
       final accuracyValue = row['accuracy'];
       double? accuracy;
       if (accuracyValue != null) {
@@ -144,7 +153,10 @@ class AiResponseParser {
         LikelyCause(
           text: _requiredText(row, 'text', maxLength: 1200),
           evidence: _requiredText(row, 'evidence', maxLength: 1200),
-          confidence: _confidence(row['confidence'], 'possible explanation ${index + 1}'),
+          confidence: _confidence(
+            row['confidence'],
+            'possible explanation ${index + 1}',
+          ),
         ),
       );
     }
@@ -156,9 +168,7 @@ class AiResponseParser {
       throw AiException('The AI returned an invalid confidence for $field.');
     }
     final normalized = value.trim().toLowerCase();
-    if (normalized != 'low' &&
-        normalized != 'medium' &&
-        normalized != 'high') {
+    if (normalized != 'low' && normalized != 'medium' && normalized != 'high') {
       throw AiException('The AI returned an invalid confidence for $field.');
     }
     return normalized;
@@ -191,7 +201,9 @@ class AiResponseParser {
     }
     final result = <String>[];
     for (final entry in value) {
-      if (entry is! String || entry.trim().isEmpty || entry.trim().length > 1200) {
+      if (entry is! String ||
+          entry.trim().isEmpty ||
+          entry.trim().length > 1200) {
         throw AiException('The AI response has an invalid item in "$field".');
       }
       result.add(entry.trim());

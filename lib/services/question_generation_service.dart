@@ -96,6 +96,11 @@ class QuestionGenerationService implements QuestionGenerator {
     required this.endpoint,
     http.Client? client,
     this.authorization,
+    this.apiKey,
+    this.endpointProvider,
+    this.authorizationProvider,
+    this.authorizationAsyncProvider,
+    this.apiKeyProvider,
     this.timeout = const Duration(seconds: 30),
   }) : _client = client ?? http.Client();
 
@@ -114,9 +119,14 @@ class QuestionGenerationService implements QuestionGenerator {
 
   final Uri? endpoint;
 
-  /// Optional bearer token for the proxy, such as a Supabase anon key when
-  /// the Edge Function gateway verifies JWTs.
+  /// Optional bearer token for the proxy, such as a Supabase anon key or user
+  /// access token when the Edge Function gateway verifies JWTs.
   final String? authorization;
+  final String? apiKey;
+  final Uri? Function()? endpointProvider;
+  final String? Function()? authorizationProvider;
+  final Future<String?> Function()? authorizationAsyncProvider;
+  final String? Function()? apiKeyProvider;
   final Duration timeout;
   final http.Client _client;
 
@@ -135,14 +145,21 @@ class QuestionGenerationService implements QuestionGenerator {
   @override
   Future<List<Question>> generate(QuestionGenerationRequest request) async {
     request.validate();
-    final target = endpoint;
+    final target = endpointProvider != null ? endpointProvider!() : endpoint;
     if (target == null || !isAllowedEndpoint(target)) {
       throw const QuestionGenerationException(
-        'Question generation is not configured. Set AI_PROXY_URL to the proxy endpoint.',
+        'Question generation is not configured. Connect your Supabase project or set AI_PROXY_URL in .env.',
       );
     }
 
-    final token = authorization?.trim() ?? '';
+    final rawToken = authorizationAsyncProvider != null
+        ? await authorizationAsyncProvider!()
+        : authorizationProvider != null
+        ? authorizationProvider!()
+        : authorization;
+    final token = rawToken?.trim() ?? '';
+    final rawKey = apiKeyProvider != null ? apiKeyProvider!() : apiKey;
+    final keyHeader = rawKey?.trim() ?? '';
     late final http.Response response;
     try {
       response = await _client
@@ -151,6 +168,7 @@ class QuestionGenerationService implements QuestionGenerator {
             headers: {
               'content-type': 'application/json',
               if (token.isNotEmpty) 'authorization': 'Bearer $token',
+              if (keyHeader.isNotEmpty) 'apikey': keyHeader,
             },
             body: jsonEncode(request.toJson()),
           )
@@ -170,8 +188,20 @@ class QuestionGenerationService implements QuestionGenerator {
     }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      String? upstreamError;
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map &&
+            decoded['error'] is String &&
+            (decoded['error'] as String).trim().isNotEmpty) {
+          upstreamError = (decoded['error'] as String).trim();
+        }
+      } on FormatException {
+        // Use HTTP status fallback below.
+      }
       throw QuestionGenerationException(
-        'The question-generation proxy returned HTTP ${response.statusCode}. Please try again.',
+        upstreamError ??
+            'The question-generation proxy returned HTTP ${response.statusCode}. Please try again.',
       );
     }
     if (response.body.trim().isEmpty) {

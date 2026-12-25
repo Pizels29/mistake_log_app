@@ -93,10 +93,7 @@ class MasteryCalculator {
 
   final MasteryConfig config;
 
-  MasterySnapshot snapshot(
-    Iterable<Attempt> attempts, {
-    DateTime? now,
-  }) {
+  MasterySnapshot snapshot(Iterable<Attempt> attempts, {DateTime? now}) {
     final currentTime = now ?? DateTime.now();
     final sorted = attempts.toList()
       ..sort((a, b) => a.attemptedAt.compareTo(b.attemptedAt));
@@ -162,10 +159,7 @@ class MasteryCalculator {
       }
     }
 
-    final status = _statusFor(
-      currentStreak: streak,
-      correct: correct,
-    );
+    final status = _statusFor(currentStreak: streak, correct: correct);
     final priority = _priorityFor(
       status: status,
       dueAt: dueAt,
@@ -207,10 +201,7 @@ class MasteryCalculator {
     };
   }
 
-  MasteryStatus _statusFor({
-    required int currentStreak,
-    required int correct,
-  }) {
+  MasteryStatus _statusFor({required int currentStreak, required int correct}) {
     if (currentStreak >= config.masteredStreak &&
         correct >= config.masteredMinCorrect) {
       return MasteryStatus.mastered;

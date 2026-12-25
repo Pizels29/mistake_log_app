@@ -91,8 +91,10 @@ void main() {
     () async {
       var requestedUri = Uri();
       var requestBody = <String, dynamic>{};
+      String? requestAuthorization;
       final client = MockClient((request) async {
         requestedUri = request.url;
+        requestAuthorization = request.headers['authorization'];
         requestBody = jsonDecode(request.body) as Map<String, dynamic>;
         return http.Response(
           jsonEncode({
@@ -103,12 +105,14 @@ void main() {
       });
       final service = QuestionGenerationService(
         endpoint: Uri.parse('https://proxy.example/generate'),
+        authorizationAsyncProvider: () async => 'fresh-session-token',
         client: client,
       );
 
       final questions = await service.generate(_request());
 
       expect(requestedUri.path, '/generate');
+      expect(requestAuthorization, 'Bearer fresh-session-token');
       expect(requestBody['subject'], 'Physics');
       expect(requestBody['classId'], 'physics');
       expect(requestBody['topic'], 'Kinematics');
@@ -159,7 +163,9 @@ void main() {
       expect(
         () => QuestionGenerationService(
           endpoint: Uri.parse('https://proxy.example/generate'),
-          client: MockClient((_) async => throw const SocketException('offline')),
+          client: MockClient(
+            (_) async => throw const SocketException('offline'),
+          ),
         ).generate(request),
         throwsA(isA<QuestionGenerationException>()),
       );

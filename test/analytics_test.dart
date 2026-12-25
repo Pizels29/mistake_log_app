@@ -79,88 +79,92 @@ void main() {
     expect(DashboardAnalytics.attemptsOnDay(attempts, day), hasLength(2));
   });
 
-  test('subject performance counts mistakes and attempts and ranks by accuracy', () {
-    final mistakes = [
-      _mistake(id: 'm1', classId: 'mathematics', topic: 'Algebra'),
-      _mistake(id: 'm2', classId: 'mathematics', topic: 'Geometry'),
-      _mistake(id: 'm3', classId: 'physics', topic: 'Mechanics'),
-    ];
-    final attempts = [
-      _attempt(
-        id: 'a1',
-        questionId: 'm1',
-        correct: true,
-        at: day,
-        classId: 'mathematics',
-        topic: 'Algebra',
-      ),
-      _attempt(
-        id: 'a2',
-        questionId: 'm2',
-        correct: false,
-        at: day,
-        classId: 'mathematics',
-        topic: 'Geometry',
-      ),
-      _attempt(
-        id: 'a3',
-        questionId: 'm3',
-        correct: true,
-        at: day,
-        classId: 'physics',
-        topic: 'Mechanics',
-      ),
-      _attempt(
-        id: 'a4',
-        questionId: 'm3',
-        correct: true,
-        at: day,
-        classId: 'physics',
-        topic: 'Mechanics',
-      ),
-    ];
-
-    final rows = DashboardAnalytics.subjectPerformance(
-      subjects: subjects,
-      mistakes: mistakes,
-      attempts: attempts,
-    );
-
-    expect(rows.map((row) => row.subjectId), ['mathematics', 'physics']);
-    final math = rows.first;
-    expect(math.subjectName, 'Mathematics');
-    expect(math.mistakes, 2);
-    expect(math.attempts, 2);
-    expect(math.correct, 1);
-    expect(math.accuracy, 0.5);
-    final physics = rows.last;
-    expect(physics.accuracy, 1);
-    expect(physics.mistakes, 1);
-  });
-
-  test('subject performance includes unknown classes and skips empty subjects', () {
-    final rows = DashboardAnalytics.subjectPerformance(
-      subjects: subjects,
-      mistakes: [
-        _mistake(id: 'm1', classId: 'history', topic: 'Rome'),
-      ],
-      attempts: [
+  test(
+    'subject performance counts mistakes and attempts and ranks by accuracy',
+    () {
+      final mistakes = [
+        _mistake(id: 'm1', classId: 'mathematics', topic: 'Algebra'),
+        _mistake(id: 'm2', classId: 'mathematics', topic: 'Geometry'),
+        _mistake(id: 'm3', classId: 'physics', topic: 'Mechanics'),
+      ];
+      final attempts = [
         _attempt(
           id: 'a1',
           questionId: 'm1',
+          correct: true,
+          at: day,
+          classId: 'mathematics',
+          topic: 'Algebra',
+        ),
+        _attempt(
+          id: 'a2',
+          questionId: 'm2',
           correct: false,
           at: day,
-          classId: 'history',
-          topic: 'Rome',
+          classId: 'mathematics',
+          topic: 'Geometry',
         ),
-      ],
-    );
+        _attempt(
+          id: 'a3',
+          questionId: 'm3',
+          correct: true,
+          at: day,
+          classId: 'physics',
+          topic: 'Mechanics',
+        ),
+        _attempt(
+          id: 'a4',
+          questionId: 'm3',
+          correct: true,
+          at: day,
+          classId: 'physics',
+          topic: 'Mechanics',
+        ),
+      ];
 
-    expect(rows, hasLength(1));
-    expect(rows.single.subjectId, 'history');
-    expect(rows.single.attempts, 1);
-    expect(rows.single.accuracy, 0);
-  });
+      final rows = DashboardAnalytics.subjectPerformance(
+        subjects: subjects,
+        mistakes: mistakes,
+        attempts: attempts,
+      );
+
+      expect(rows.map((row) => row.subjectId), ['mathematics', 'physics']);
+      final math = rows.first;
+      expect(math.subjectName, 'Mathematics');
+      expect(math.mistakes, 2);
+      expect(math.attempts, 2);
+      expect(math.correct, 1);
+      expect(math.accuracy, 0.5);
+      final physics = rows.last;
+      expect(physics.accuracy, 1);
+      expect(physics.mistakes, 1);
+    },
+  );
+
+  test(
+    'subject performance includes unknown classes and skips empty subjects',
+    () {
+      final rows = DashboardAnalytics.subjectPerformance(
+        subjects: subjects,
+        mistakes: [_mistake(id: 'm1', classId: 'history', topic: 'Rome')],
+        attempts: [
+          _attempt(
+            id: 'a1',
+            questionId: 'm1',
+            correct: false,
+            at: day,
+            classId: 'history',
+            topic: 'Rome',
+          ),
+        ],
+      );
+
+      expect(rows, hasLength(1));
+      expect(rows.single.subjectId, 'history');
+      expect(rows.single.attempts, 1);
+      expect(rows.single.accuracy, 0);
+    },
+  );
 
   test('topic performance merges topics that differ only by case', () {
     final rows = DashboardAnalytics.topicPerformance(

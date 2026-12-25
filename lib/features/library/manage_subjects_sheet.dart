@@ -70,7 +70,9 @@ class _ManageSubjectsSheetState extends State<ManageSubjectsSheet> {
     try {
       final editing = _editing;
       if (editing == null) {
-        await widget.store.addClass(MistakeClass(id: newId('subject'), name: name));
+        await widget.store.addClass(
+          MistakeClass(id: newId('subject'), name: name),
+        );
       } else {
         await widget.store.renameClass(editing, name);
       }
@@ -122,10 +124,10 @@ class _ManageSubjectsSheetState extends State<ManageSubjectsSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Center(
                 child: Container(
-                  width: 36,
+                  width: 32,
                   height: 4,
                   decoration: BoxDecoration(
                     color: colors.borderStrong,
@@ -134,7 +136,7 @@ class _ManageSubjectsSheetState extends State<ManageSubjectsSheet> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 14, 0),
+                padding: const EdgeInsets.fromLTRB(20, 16, 14, 0),
                 child: Row(
                   children: [
                     Expanded(
@@ -145,35 +147,31 @@ class _ManageSubjectsSheetState extends State<ManageSubjectsSheet> {
                     ),
                     Padding(
                       padding: const EdgeInsets.only(right: 6),
-                      child: FilledButton.icon(
+                      child: OutlinedButton(
                         key: const ValueKey('add-subject-button'),
                         onPressed: _saving
                             ? null
                             : _adding
                             ? _cancelEdit
                             : _beginAdd,
-                        icon: Icon(
-                          _adding ? Icons.close_rounded : Icons.add_rounded,
-                          size: 18,
-                        ),
-                        label: Text(_adding ? 'Cancel' : 'Add subject'),
+                        child: Text(_adding ? 'Cancel' : 'Add subject'),
                       ),
                     ),
                   ],
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
                 child: Text(
-                  'Removing a subject keeps its mistakes in Unassigned.',
+                  'Removing a subject preserves its mistakes under Unassigned.',
                   style: theme.textTheme.bodySmall,
                 ),
               ),
               if (_adding || _editing != null)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
                   child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
                         child: TextField(
@@ -191,31 +189,30 @@ class _ManageSubjectsSheetState extends State<ManageSubjectsSheet> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: FilledButton(
-                          key: const ValueKey('save-subject-button'),
-                          onPressed: _saving ? null : _save,
-                          child: Text(_saving ? 'Saving…' : 'Save'),
-                        ),
+                      FilledButton(
+                        key: const ValueKey('save-subject-button'),
+                        onPressed: _saving ? null : _save,
+                        child: Text(_saving ? 'Saving…' : 'Save'),
                       ),
                     ],
                   ),
                 ),
               if (_error != null)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
                   child: MessageBanner(message: _error!, isError: true),
                 ),
-              const SizedBox(height: 10),
+              Divider(height: 1, color: colors.border),
               Expanded(
                 child: ListenableBuilder(
                   listenable: store.classesChanges,
                   builder: (context, _) {
                     final subjects = store.classes;
-                    return ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 12, 16),
+                    return ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(20, 6, 12, 16),
                       itemCount: subjects.length,
+                      separatorBuilder: (_, _) =>
+                          Divider(height: 1, color: colors.border),
                       itemBuilder: (context, index) {
                         final subject = subjects[index];
                         final count = store.all
@@ -224,7 +221,7 @@ class _ManageSubjectsSheetState extends State<ManageSubjectsSheet> {
                         final isUnassigned =
                             subject.id == MistakeStore.unassignedClassId;
                         return Padding(
-                          padding: const EdgeInsets.only(bottom: 2),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
                           child: Row(
                             children: [
                               Expanded(
@@ -250,7 +247,7 @@ class _ManageSubjectsSheetState extends State<ManageSubjectsSheet> {
                                   onPressed: () => _beginEdit(subject),
                                   icon: const Icon(
                                     Icons.edit_outlined,
-                                    size: 18,
+                                    size: 17,
                                   ),
                                 ),
                                 IconButton(
@@ -258,7 +255,7 @@ class _ManageSubjectsSheetState extends State<ManageSubjectsSheet> {
                                   onPressed: () => _remove(subject),
                                   icon: const Icon(
                                     Icons.delete_outline_rounded,
-                                    size: 18,
+                                    size: 17,
                                   ),
                                 ),
                               ] else

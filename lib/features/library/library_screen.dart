@@ -103,7 +103,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   void _clearFilters() {
     _updateFilters(() {
-      _filters = _LibraryFilters(showArchived: _filters.showArchived);
+      _filters = const _LibraryFilters();
     });
   }
 
@@ -117,21 +117,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Future<void> _openFilters() async {
     final all = _store.all;
-    final topics = _subjectId != null
-        ? _store.topicsFor(_subjectId!)
-        : {
-            for (final mistake in all)
-              if (mistake.topic.trim().isNotEmpty) mistake.topic.trim(),
-          }.toList()
+    final topics =
+        _subjectId != null
+              ? _store.topicsFor(_subjectId!)
+              : {
+                  for (final mistake in all)
+                    if (mistake.topic.trim().isNotEmpty) mistake.topic.trim(),
+                }.toList()
           ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     final result = await showModalBottomSheet<_LibraryFilters>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => _FilterSheet(
-        topics: topics,
-        tags: _store.allTags,
-        initial: _filters,
-      ),
+      builder: (context) =>
+          _FilterSheet(topics: topics, tags: _store.allTags, initial: _filters),
     );
     if (result != null && mounted) {
       _updateFilters(() => _filters = result);
@@ -280,7 +278,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
               mistake.difficulty != _filters.difficulty) {
             return false;
           }
-          if (_filters.mastery != null && statusFor(mistake) != _filters.mastery) {
+          if (_filters.mastery != null &&
+              statusFor(mistake) != _filters.mastery) {
             return false;
           }
           if (query.isNotEmpty) {
@@ -305,9 +304,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
             case _LibrarySort.oldest:
               return a.createdAt.compareTo(b.createdAt);
             case _LibrarySort.priority:
-              final byPriority = _priorityWeight(
-                b.priority,
-              ).compareTo(_priorityWeight(a.priority));
+              final byPriority = _priorityWeight(b.priority)
+                  .compareTo(_priorityWeight(a.priority));
               if (byPriority != 0) return byPriority;
               return b.createdAt.compareTo(a.createdAt);
             case _LibrarySort.nextReview:
@@ -315,9 +313,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
               final bDue = snapshots[b.id]?.dueAt ?? DateTime(2000);
               return aDue.compareTo(bDue);
             case _LibrarySort.mastery:
-              final byRank = _masteryRank(
-                statusFor(a),
-              ).compareTo(_masteryRank(statusFor(b)));
+              final byRank = _masteryRank(statusFor(a))
+                  .compareTo(_masteryRank(statusFor(b)));
               if (byRank != 0) return byRank;
               final aAccuracy = snapshots[a.id]?.accuracy ?? 0;
               final bAccuracy = snapshots[b.id]?.accuracy ?? 0;
@@ -358,15 +355,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         ),
                       ),
                       const SizedBox(width: 10),
-                      OutlinedButton.icon(
+                      OutlinedButton(
                         key: const ValueKey('library-collections-button'),
                         onPressed: _openCollections,
-                        icon: const Icon(Icons.folder_outlined, size: 17),
-                        label: const Text('Collections'),
+                        child: const Text('Collections'),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   LayoutBuilder(
                     builder: (context, constraints) {
                       final search = TextField(
@@ -378,7 +374,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           hintText: 'Search questions, topics, tags…',
                           prefixIcon: const Icon(
                             Icons.search_rounded,
-                            size: 19,
+                            size: 18,
                           ),
                           suffixIcon: _query.isEmpty
                               ? null
@@ -390,16 +386,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                   },
                                   icon: const Icon(
                                     Icons.close_rounded,
-                                    size: 18,
+                                    size: 16,
                                   ),
                                 ),
                         ),
                       );
-                      final filterButton = OutlinedButton.icon(
+                      final filterButton = OutlinedButton(
                         key: const ValueKey('library-filter-button'),
                         onPressed: _openFilters,
-                        icon: const Icon(Icons.tune_rounded, size: 17),
-                        label: Text(
+                        child: Text(
                           _filters.activeCount == 0
                               ? 'Filters'
                               : 'Filters (${_filters.activeCount})',
@@ -420,8 +415,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                     child: value == _sort
                                         ? Icon(
                                             Icons.check_rounded,
-                                            size: 16,
-                                            color: colors.accent,
+                                            size: 15,
+                                            color: colors.text,
                                           )
                                         : null,
                                   ),
@@ -432,30 +427,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             ),
                         ],
                         child: Container(
-                          height: 44,
+                          height: 38,
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           decoration: BoxDecoration(
                             color: colors.surface,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: colors.borderStrong),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: colors.border),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                Icons.swap_vert_rounded,
-                                size: 17,
-                                color: colors.textMuted,
-                              ),
-                              const SizedBox(width: 6),
                               Text(
                                 _sort.label,
                                 style: theme.textTheme.labelLarge,
                               ),
-                              const SizedBox(width: 2),
+                              const SizedBox(width: 4),
                               Icon(
-                                Icons.arrow_drop_down_rounded,
-                                size: 18,
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 16,
                                 color: colors.textMuted,
                               ),
                             ],
@@ -480,7 +469,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       return Row(
                         children: [
                           Expanded(child: search),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 8),
                           filterButton,
                           const SizedBox(width: 8),
                           sortButton,
@@ -518,7 +507,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     ),
                   ),
                   if (_filters.isActive) ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
@@ -591,7 +580,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       ],
                     ),
                   ],
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Text(
                     filtered.isEmpty
                         ? (hasAnyMistakes
@@ -605,23 +594,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   if (!hasAnyMistakes)
                     SurfaceCard(
                       child: EmptyState(
-                        icon: Icons.library_books_outlined,
+                        icon: Icons.layers_outlined,
                         title: 'Your library is empty',
                         message:
-                            'Add a mistake from class or homework to start '
-                            'building your review library.',
-                        action: FilledButton.icon(
+                            'Add a mistake from class or problem sets to start '
+                            'building your review archive.',
+                        action: FilledButton(
                           key: const ValueKey('library-empty-add-button'),
                           onPressed: widget.onAddMistake,
-                          icon: const Icon(Icons.add_rounded, size: 18),
-                          label: const Text('Add mistake'),
+                          child: const Text('Add mistake'),
                         ),
                       ),
                     )
                   else if (filtered.isEmpty)
                     SurfaceCard(
                       child: EmptyState(
-                        icon: Icons.search_off_rounded,
+                        icon: Icons.search_rounded,
                         title: 'No matching mistakes',
                         message:
                             'Try another search, subject, or filter. Archived '
@@ -643,7 +631,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   else ...[
                     for (final mistake in visible)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.only(bottom: 8),
                         child: _MistakeCard(
                           mistake: mistake,
                           subjectName:
@@ -656,14 +644,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         ),
                       ),
                     if (remaining > 0)
-                      Center(
-                        child: OutlinedButton(
-                          key: const ValueKey('library-show-more-button'),
-                          onPressed: () => setState(
-                            () => _visibleCount += _pageSize,
-                          ),
-                          child: Text(
-                            'Show more ($remaining remaining)',
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Center(
+                          child: OutlinedButton(
+                            key: const ValueKey('library-show-more-button'),
+                            onPressed: () =>
+                                setState(() => _visibleCount += _pageSize),
+                            child: Text('Show more ($remaining remaining)'),
                           ),
                         ),
                       ),
@@ -691,7 +679,7 @@ class _SubjectChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(right: 7),
+    padding: const EdgeInsets.only(right: 6),
     child: ChoiceChip(
       label: Text(label),
       selected: selected,
@@ -742,24 +730,31 @@ class _MistakeCard extends StatelessWidget {
     final attempts = snapshot?.attempts ?? 0;
     final dueAt = snapshot?.dueAt;
     final statusLine = attempts == 0
-        ? 'Not practiced yet'
+        ? 'Unpracticed'
         : snapshot!.isDueAt(now)
         ? '$attempts ${attempts == 1 ? 'review' : 'reviews'} · Due now'
         : '$attempts ${attempts == 1 ? 'review' : 'reviews'} · Next ${formatShortDate(dueAt!)}';
     final photo = mistake.photoBytes;
+    final metaParts = [
+      subjectName,
+      if (mistake.topic.trim().isNotEmpty) mistake.topic.trim(),
+      formatRelativeDate(mistake.createdAt),
+      statusLine,
+    ];
+
     return SurfaceCard(
       onTap: onOpen,
-      padding: const EdgeInsets.fromLTRB(14, 12, 8, 14),
+      padding: const EdgeInsets.fromLTRB(16, 13, 10, 14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (photo != null) ...[
             ClipRRect(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(8),
               child: Image.memory(
                 photo,
-                width: 54,
-                height: 54,
+                width: 48,
+                height: 48,
                 fit: BoxFit.cover,
               ),
             ),
@@ -774,69 +769,53 @@ class _MistakeCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Wrap(
-                          spacing: 6,
-                          runSpacing: 5,
-                          children: [
-                            Pill(label: subjectName, color: colors.accent),
-                            masteryPill(context, status),
-                            if (mistake.reviewed)
-                              const Pill(
-                                label: 'Archived',
-                                icon: Icons.archive_outlined,
-                              ),
-                            if (mistake.difficulty != null)
-                              Pill(label: mistake.difficulty!.label),
-                            if (mistake.priority == MistakePriority.high)
-                              Pill(
-                                label: 'High priority',
-                                color: colors.warning,
-                              ),
-                          ],
+                        padding: const EdgeInsets.only(top: 3, right: 8),
+                        child: Text(
+                          mistake.displayPrompt,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            height: 1.38,
+                          ),
                         ),
                       ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3, right: 4),
+                      child: masteryPill(context, status),
                     ),
                     PopupMenuButton<_CardAction>(
                       key: ValueKey('mistake-menu-${mistake.id}'),
                       tooltip: 'More actions',
                       icon: Icon(
                         Icons.more_horiz_rounded,
-                        size: 20,
+                        size: 18,
                         color: colors.textMuted,
                       ),
                       padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
                       onSelected: onAction,
                       itemBuilder: (context) => [
                         const PopupMenuItem(
                           value: _CardAction.edit,
-                          child: _MenuRow(
-                            icon: Icons.edit_outlined,
-                            label: 'Edit',
-                          ),
+                          child: Text('Edit'),
                         ),
                         const PopupMenuItem(
                           value: _CardAction.collections,
-                          child: _MenuRow(
-                            icon: Icons.folder_outlined,
-                            label: 'Collections',
-                          ),
+                          child: Text('Collections'),
                         ),
                         PopupMenuItem(
                           value: _CardAction.toggleArchived,
-                          child: _MenuRow(
-                            icon: mistake.reviewed
-                                ? Icons.unarchive_outlined
-                                : Icons.archive_outlined,
-                            label: mistake.reviewed ? 'Restore' : 'Archive',
-                          ),
+                          child: Text(mistake.reviewed ? 'Restore' : 'Archive'),
                         ),
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: _CardAction.delete,
-                          child: _MenuRow(
-                            icon: Icons.delete_outline_rounded,
-                            label: 'Delete',
-                            destructive: true,
+                          child: Text(
+                            'Delete',
+                            style: TextStyle(color: colors.danger),
                           ),
                         ),
                       ],
@@ -844,28 +823,28 @@ class _MistakeCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 6),
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Text(
-                    mistake.displayPrompt,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium?.copyWith(height: 1.4),
-                  ),
+                Text(
+                  metaParts.join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
                 ),
-                if (mistake.topic.trim().isNotEmpty ||
+                if (mistake.reviewed ||
+                    mistake.difficulty != null ||
+                    mistake.priority == MistakePriority.high ||
                     mistake.tags.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 6,
                     runSpacing: 5,
                     children: [
-                      if (mistake.topic.trim().isNotEmpty)
-                        Pill(
-                          label: mistake.topic.trim(),
-                          icon: Icons.sell_outlined,
-                        ),
-                      for (final tag in mistake.tags.take(4)) TagPill(label: tag),
+                      if (mistake.reviewed) const Pill(label: 'Archived'),
+                      if (mistake.difficulty != null)
+                        Pill(label: mistake.difficulty!.label),
+                      if (mistake.priority == MistakePriority.high)
+                        Pill(label: 'High priority', color: colors.warning),
+                      for (final tag in mistake.tags.take(4))
+                        TagPill(label: tag),
                       if (mistake.tags.length > 4)
                         Padding(
                           padding: const EdgeInsets.only(top: 3),
@@ -879,48 +858,11 @@ class _MistakeCard extends StatelessWidget {
                     ],
                   ),
                 ],
-                const SizedBox(height: 8),
-                Text(
-                  '${formatRelativeDate(mistake.createdAt)} · $statusLine',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
-                ),
               ],
             ),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _MenuRow extends StatelessWidget {
-  const _MenuRow({
-    required this.icon,
-    required this.label,
-    this.destructive = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool destructive;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final tint = destructive ? colors.danger : colors.textMuted;
-    return Row(
-      children: [
-        Icon(icon, size: 17, color: tint),
-        const SizedBox(width: 9),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: destructive ? colors.danger : colors.text,
-          ),
-        ),
-      ],
     );
   }
 }
@@ -988,20 +930,18 @@ class _FilterSheetState extends State<_FilterSheet> {
     final theme = Theme.of(context);
     final colors = AppColors.of(context);
     return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Center(
                 child: Container(
-                  width: 36,
+                  width: 32,
                   height: 4,
                   decoration: BoxDecoration(
                     color: colors.borderStrong,
@@ -1018,7 +958,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                   TextButton(onPressed: _reset, child: const Text('Reset')),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Text('Topic', style: theme.textTheme.labelMedium),
               const SizedBox(height: 6),
               if (widget.topics.isEmpty)
@@ -1044,7 +984,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                 Text('Tag', style: theme.textTheme.labelMedium),
                 const SizedBox(height: 6),
                 Wrap(
-                  spacing: 7,
+                  spacing: 6,
                   runSpacing: 6,
                   children: [
                     for (final tag in widget.tags)
@@ -1062,7 +1002,7 @@ class _FilterSheetState extends State<_FilterSheet> {
               Text('Difficulty', style: theme.textTheme.labelMedium),
               const SizedBox(height: 6),
               Wrap(
-                spacing: 7,
+                spacing: 6,
                 runSpacing: 6,
                 children: [
                   for (final difficulty in MistakeDifficulty.values)
@@ -1082,7 +1022,7 @@ class _FilterSheetState extends State<_FilterSheet> {
               Text('Mastery', style: theme.textTheme.labelMedium),
               const SizedBox(height: 6),
               Wrap(
-                spacing: 7,
+                spacing: 6,
                 runSpacing: 6,
                 children: [
                   for (final status in MasteryStatus.values)
@@ -1096,7 +1036,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                     ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               SwitchListTile(
                 key: const ValueKey('filter-show-archived-switch'),
                 contentPadding: EdgeInsets.zero,
@@ -1108,7 +1048,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                 value: _showArchived,
                 onChanged: (value) => setState(() => _showArchived = value),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(

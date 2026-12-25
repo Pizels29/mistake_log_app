@@ -51,3 +51,6 @@ app.*.map.json
 .env
 .env.*
 !.env.example
+
+# Supabase CLI local project metadata
+supabase/.temp/

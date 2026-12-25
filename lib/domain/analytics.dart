@@ -64,10 +64,7 @@ class DashboardAnalytics {
     return grouped;
   }
 
-  static List<Attempt> attemptsOnDay(
-    Iterable<Attempt> attempts,
-    DateTime day,
-  ) {
+  static List<Attempt> attemptsOnDay(Iterable<Attempt> attempts, DateTime day) {
     return attempts
         .where(
           (attempt) =>
@@ -86,17 +83,24 @@ class DashboardAnalytics {
     final names = {for (final subject in subjects) subject.id: subject.name};
     final mistakeCounts = <String, int>{};
     for (final mistake in mistakes) {
-      mistakeCounts.update(mistake.classId, (value) => value + 1, ifAbsent: () => 1);
+      mistakeCounts.update(
+        mistake.classId,
+        (value) => value + 1,
+        ifAbsent: () => 1,
+      );
     }
     final stats = <String, _MutableSubject>{};
     for (final subject in subjects) {
       stats[subject.id] = _MutableSubject(subject.name);
     }
     for (final entry in mistakeCounts.entries) {
-      stats.putIfAbsent(
-        entry.key,
-        () => _MutableSubject(names[entry.key] ?? 'Unassigned'),
-      ).mistakes += entry.value;
+      stats
+              .putIfAbsent(
+                entry.key,
+                () => _MutableSubject(names[entry.key] ?? 'Unassigned'),
+              )
+              .mistakes +=
+          entry.value;
     }
     for (final attempt in attempts) {
       stats.putIfAbsent(
@@ -138,14 +142,20 @@ class DashboardAnalytics {
     for (final mistake in mistakes) {
       final label = mistake.displayTopic;
       final key = label.toLowerCase();
-      final row = rows.putIfAbsent(key, () => _MutableTopic(label, mistake.classId));
+      final row = rows.putIfAbsent(
+        key,
+        () => _MutableTopic(label, mistake.classId),
+      );
       row.mistakes++;
     }
     for (final attempt in attempts) {
       final raw = attempt.conceptName.trim();
       final label = raw.isEmpty ? 'General' : raw;
       final key = label.toLowerCase();
-      final row = rows.putIfAbsent(key, () => _MutableTopic(label, attempt.classId));
+      final row = rows.putIfAbsent(
+        key,
+        () => _MutableTopic(label, attempt.classId),
+      );
       row.attempts++;
       if (attempt.isCorrect) row.correct++;
     }
@@ -240,20 +250,21 @@ class DashboardAnalytics {
     int limit = 5,
     bool includeUntried = true,
   }) {
-    final rows = topicPerformance(mistakes: mistakes, attempts: attempts)
-        .where(
-          (row) =>
-              row.incorrect > 0 ||
-              (includeUntried && row.mistakes > 0 && row.attempts == 0),
-        )
-        .toList()
-      ..sort((a, b) {
-        final score = b.weaknessScore.compareTo(a.weaknessScore);
-        if (score != 0) return score;
-        final accuracy = (a.accuracy ?? 0).compareTo(b.accuracy ?? 0);
-        if (accuracy != 0) return accuracy;
-        return a.topic.compareTo(b.topic);
-      });
+    final rows =
+        topicPerformance(mistakes: mistakes, attempts: attempts)
+            .where(
+              (row) =>
+                  row.incorrect > 0 ||
+                  (includeUntried && row.mistakes > 0 && row.attempts == 0),
+            )
+            .toList()
+          ..sort((a, b) {
+            final score = b.weaknessScore.compareTo(a.weaknessScore);
+            if (score != 0) return score;
+            final accuracy = (a.accuracy ?? 0).compareTo(b.accuracy ?? 0);
+            if (accuracy != 0) return accuracy;
+            return a.topic.compareTo(b.topic);
+          });
     return rows.take(limit).toList();
   }
 }

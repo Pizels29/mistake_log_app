@@ -94,9 +94,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('generate-questions-button')));
     await tester.pumpAndSettle();
 
-    for (var attempt = 0;
-        attempt < 6 && find.text('Save all 3 questions').evaluate().isEmpty;
-        attempt++) {
+    for (
+      var attempt = 0;
+      attempt < 6 && find.text('Save all 3 questions').evaluate().isEmpty;
+      attempt++
+    ) {
       await tester.drag(find.byType(ListView).first, const Offset(0, -600));
       await tester.pumpAndSettle();
     }
@@ -109,7 +111,10 @@ void main() {
       find.text('Saved 3 questions to your practice bank.'),
     );
 
-    expect(find.text('Saved 3 questions to your practice bank.'), findsOneWidget);
+    expect(
+      find.text('Saved 3 questions to your practice bank.'),
+      findsOneWidget,
+    );
     expect(find.text('No questions left to review'), findsOneWidget);
     expect(
       store.questions.where((question) => question.difficulty != null),
@@ -169,48 +174,52 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('discards an individual question and guards against overwriting unsaved set', (
-    tester,
-  ) async {
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.binding.setSurfaceSize(const Size(900, 1200));
-    await tester.pumpWidget(
-      MaterialApp(
-        home: QuestionGenerationScreen(
-          classes: const [MistakeClass(id: 'physics', name: 'Physics')],
-          store: store,
-          generator: const FakeQuestionGenerator(),
+  testWidgets(
+    'discards an individual question and guards against overwriting unsaved set',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(900, 1200));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: QuestionGenerationScreen(
+            classes: const [MistakeClass(id: 'physics', name: 'Physics')],
+            store: store,
+            generator: const FakeQuestionGenerator(),
+          ),
         ),
-      ),
-    );
-    await tester.tap(find.byKey(const ValueKey('generate-questions-button')));
-    await tester.pumpAndSettle();
-    expect(find.text('Enter a topic.'), findsOneWidget);
+      );
+      await tester.tap(find.byKey(const ValueKey('generate-questions-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a topic.'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextFormField), 'Kinematics');
-    await tester.tap(find.byKey(const ValueKey('generate-questions-button')));
-    await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'Kinematics');
+      await tester.tap(find.byKey(const ValueKey('generate-questions-button')));
+      await tester.pumpAndSettle();
 
-    expect(find.text('3 questions to review'), findsOneWidget);
+      expect(find.text('3 questions to review'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('generate-questions-button')));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Save or discard this set before generating another.'),
-      findsOneWidget,
-    );
-    expect(find.text('Retry'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('generate-questions-button')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Save or discard this set before generating another.'),
+        findsOneWidget,
+      );
+      expect(find.text('Retry'), findsNothing);
 
-    await tester.ensureVisible(find.text('Discard').first);
-    await tester.tap(find.text('Discard').first);
-    await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Discard').first);
+      await tester.tap(find.text('Discard').first);
+      await tester.pumpAndSettle();
 
-    expect(find.text('Question discarded.'), findsOneWidget);
-    expect(find.text('2 questions to review'), findsOneWidget);
-    expect(find.text('Practice question 1 about Kinematics.'), findsNothing);
-    expect(find.text('Practice question 2 about Kinematics.'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      expect(find.text('Question discarded.'), findsOneWidget);
+      expect(find.text('2 questions to review'), findsOneWidget);
+      expect(find.text('Practice question 1 about Kinematics.'), findsNothing);
+      expect(
+        find.text('Practice question 2 about Kinematics.'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('recovers from non-Exception Errors without getting stuck', (
     tester,

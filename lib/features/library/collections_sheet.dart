@@ -180,10 +180,10 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Center(
                 child: Container(
-                  width: 36,
+                  width: 32,
                   height: 4,
                   decoration: BoxDecoration(
                     color: colors.borderStrong,
@@ -192,7 +192,7 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 14, 0),
+                padding: const EdgeInsets.fromLTRB(20, 16, 14, 0),
                 child: Row(
                   children: [
                     Expanded(
@@ -214,18 +214,18 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
                 child: Text(
                   _pickMode
-                      ? 'Pick one or more collections for this mistake.'
-                      : 'Group related mistakes into collections.',
+                      ? 'Select collections for this mistake.'
+                      : 'Group related mistakes into focused study sets.',
                   style: theme.textTheme.bodySmall,
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
                       child: TextField(
@@ -236,33 +236,31 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
                         onSubmitted: (_) => _create(),
                         decoration: const InputDecoration(
                           labelText: 'New collection',
-                          hintText: 'e.g. Quadratics slips',
+                          hintText: 'e.g. Midterm review',
                           counterText: '',
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: FilledButton(
-                        key: const ValueKey('create-collection-button'),
-                        onPressed: _busy ? null : _create,
-                        child: const Text('Create'),
-                      ),
+                    FilledButton(
+                      key: const ValueKey('create-collection-button'),
+                      onPressed: _busy ? null : _create,
+                      child: const Text('Create'),
                     ),
                   ],
                 ),
               ),
               if (_error != null)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
                   child: MessageBanner(message: _error!, isError: true),
                 ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
+              Divider(height: 1, color: colors.border),
               Expanded(
                 child: store.collectionsBox == null
                     ? const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 20),
+                        padding: EdgeInsets.all(20),
                         child: MessageBanner(
                           message:
                               'Collections are not available in this build.',
@@ -281,81 +279,77 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
                                   'mistakes.',
                             );
                           }
-                          return ListView.builder(
-                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                          return ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 6, 12, 16),
                             itemCount: collections.length,
+                            separatorBuilder: (_, _) =>
+                                Divider(height: 1, color: colors.border),
                             itemBuilder: (context, index) {
                               final collection = collections[index];
                               final count = store.all
                                   .where(
-                                    (mistake) => mistake.collectionIds
-                                        .contains(collection.id),
+                                    (mistake) => mistake.collectionIds.contains(
+                                      collection.id,
+                                    ),
                                   )
                                   .length;
-                              final checked =
-                                  _selected.contains(collection.id);
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 4),
-                                child: Row(
-                                  children: [
-                                    if (_pickMode)
-                                      Checkbox(
-                                        value: checked,
-                                        onChanged: (_) =>
-                                            _toggle(collection.id),
-                                      )
-                                    else
-                                      const SizedBox(width: 12),
-                                    Expanded(
-                                      child: InkWell(
-                                        onTap: _pickMode
-                                            ? () => _toggle(collection.id)
-                                            : null,
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 8,
-                                          ),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                collection.name,
-                                                style: theme
-                                                    .textTheme
-                                                    .titleSmall,
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                '$count '
-                                                '${count == 1 ? 'mistake' : 'mistakes'}',
-                                                style: theme.textTheme.bodySmall
-                                                    ?.copyWith(fontSize: 11),
-                                              ),
-                                            ],
-                                          ),
+                              final checked = _selected.contains(collection.id);
+                              return Row(
+                                children: [
+                                  if (_pickMode)
+                                    Checkbox(
+                                      value: checked,
+                                      onChanged: (_) => _toggle(collection.id),
+                                    )
+                                  else
+                                    const SizedBox(width: 4),
+                                  Expanded(
+                                    child: InkWell(
+                                      onTap: _pickMode
+                                          ? () => _toggle(collection.id)
+                                          : null,
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 10,
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              collection.name,
+                                              style: theme.textTheme.titleSmall,
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '$count '
+                                              '${count == 1 ? 'mistake' : 'mistakes'}',
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(fontSize: 11),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ),
-                                    IconButton(
-                                      tooltip: 'Rename ${collection.name}',
-                                      onPressed: () => _rename(collection),
-                                      icon: const Icon(
-                                        Icons.edit_outlined,
-                                        size: 18,
-                                      ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Rename ${collection.name}',
+                                    onPressed: () => _rename(collection),
+                                    icon: const Icon(
+                                      Icons.edit_outlined,
+                                      size: 17,
                                     ),
-                                    IconButton(
-                                      tooltip: 'Delete ${collection.name}',
-                                      onPressed: () => _delete(collection),
-                                      icon: const Icon(
-                                        Icons.delete_outline_rounded,
-                                        size: 18,
-                                      ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Delete ${collection.name}',
+                                    onPressed: () => _delete(collection),
+                                    icon: const Icon(
+                                      Icons.delete_outline_rounded,
+                                      size: 17,
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               );
                             },
                           );

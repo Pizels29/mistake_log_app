@@ -63,6 +63,12 @@ class PracticeStore {
       _attemptsBox.put(attempt.id, attempt.toMap());
 
   Future<void> saveQuestion(Question question) async {
+    final updated = question.withUpdatedAt(DateTime.now());
+    QuestionValidator.validate(updated);
+    await _questionsBox.put(updated.id, updated.toMap());
+  }
+
+  Future<void> saveQuestionFromCloud(Question question) async {
     QuestionValidator.validate(question);
     await _questionsBox.put(question.id, question.toMap());
   }
@@ -76,7 +82,8 @@ class PracticeStore {
       }
     }
     await _questionsBox.putAll({
-      for (final question in questions) question.id: question.toMap(),
+      for (final question in questions)
+        question.id: question.withUpdatedAt(DateTime.now()).toMap(),
     });
   }
 
@@ -90,6 +97,25 @@ class PracticeStore {
   }
 
   Future<void> saveSession(PracticeSession session) async {
+    final box = sessionsBox;
+    if (box == null) return;
+    await box.put(
+      session.id,
+      PracticeSession(
+        id: session.id,
+        startedAt: session.startedAt,
+        completedAt: session.completedAt,
+        mode: session.mode,
+        subjectId: session.subjectId,
+        questionIds: session.questionIds,
+        answeredCount: session.answeredCount,
+        correctCount: session.correctCount,
+        updatedAt: DateTime.now(),
+      ).toMap(),
+    );
+  }
+
+  Future<void> saveSessionFromCloud(PracticeSession session) async {
     final box = sessionsBox;
     if (box == null) return;
     await box.put(session.id, session.toMap());

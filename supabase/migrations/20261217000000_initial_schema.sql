@@ -1,10 +1,10 @@
 -- Mistake Log — initial Supabase schema
--- Apply with `supabase db push` or paste into the Supabase SQL editor.
+-- Apply with `supabase db push --remote` or paste into the Supabase SQL editor.
 --
 -- Design notes:
 -- * Every user-owned row stores `user_id` and is protected by row level security.
--- * The Flutter app currently uses local Hive storage only. This schema and the
---   `ai` Edge Function are ready for the sync/auth layer, which is not wired yet.
+-- * `client_id` stores the stable local Hive identifier so offline-first records
+--   round-trip deterministically between local Hive storage and Supabase UUIDs.
 -- * Mastery and review intervals are derived from `attempts`; they are not
 --   stored, so they can never drift from the real history.
 
@@ -24,8 +24,218 @@ begin
 end;
 $$;
 
--- Ownership helpers used inside RLS checks. They run as the definer so an RLS
--- policy on the parent table cannot hide the row from the check.
+-- ---------------------------------------------------------------------------
+-- Tables
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text,
+  display_name text check (display_name is null or char_length(display_name) <= 80),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.subjects (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  client_id text,
+  name text not null check (char_length(trim(name)) between 1 and 60),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.mistakes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  client_id text,
+  subject_id uuid references public.subjects(id) on delete set null,
+  question text not null check (char_length(trim(question)) between 1 and 5000),
+  topic text not null default '',
+  difficulty text check (difficulty is null or difficulty in ('easy', 'medium', 'hard')),
+  priority text not null default 'normal' check (priority in ('low', 'normal', 'high')),
+  question_type text not null default 'openEnded' check (
+    question_type in (
+      'multipleChoice', 'multipleSelect', 'shortAnswer',
+      'openEnded', 'numerical', 'imageBased'
+    )
+  ),
+  answer_options jsonb not null default '[]'::jsonb
+    check (jsonb_typeof(answer_options) = 'array'),
+  correct_option_indexes jsonb not null default '[]'::jsonb
+    check (jsonb_typeof(correct_option_indexes) = 'array'),
+  accepted_answers jsonb not null default '[]'::jsonb
+    check (jsonb_typeof(accepted_answers) = 'array'),
+  model_answer text,
+  explanation text,
+  original_answer text,
+  why_wrong text,
+  notes text,
+  source text,
+  numerical_answer double precision,
+  numerical_tolerance double precision
+    check (numerical_tolerance is null or numerical_tolerance >= 0),
+  tags text[] not null default '{}',
+  archived boolean not null default false,
+  reviewed_at timestamptz,
+  image_path text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.collections (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  client_id text,
+  name text not null check (char_length(trim(name)) between 1 and 60),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.mistake_collections (
+  mistake_id uuid not null references public.mistakes(id) on delete cascade,
+  collection_id uuid not null references public.collections(id) on delete cascade,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (mistake_id, collection_id)
+);
+
+create table if not exists public.questions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  client_id text,
+  subject_id uuid references public.subjects(id) on delete set null,
+  topic text not null check (char_length(trim(topic)) between 1 and 200),
+  type text not null check (type in ('mcq', 'multipleSelect', 'numerical', 'shortAnswer')),
+  prompt text not null check (char_length(trim(prompt)) between 1 and 5000),
+  options jsonb check (options is null or jsonb_typeof(options) = 'array'),
+  correct_answer jsonb not null,
+  numerical_tolerance double precision
+    check (numerical_tolerance is null or numerical_tolerance >= 0),
+  explanation text not null,
+  difficulty text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.practice_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  client_id text,
+  mode text not null default 'due' check (mode in ('due', 'weak', 'all')),
+  subject_id uuid references public.subjects(id) on delete set null,
+  question_ids jsonb not null default '[]'::jsonb
+    check (jsonb_typeof(question_ids) = 'array'),
+  answered_count integer not null default 0 check (answered_count >= 0),
+  correct_count integer not null default 0 check (correct_count >= 0),
+  started_at timestamptz not null default now(),
+  completed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint practice_sessions_correct_within_answered
+    check (correct_count <= answered_count)
+);
+
+create table if not exists public.attempts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  client_id text,
+  mistake_id uuid references public.mistakes(id) on delete set null,
+  question_id uuid references public.questions(id) on delete set null,
+  subject_id uuid references public.subjects(id) on delete set null,
+  topic text not null default '',
+  user_answer jsonb,
+  is_correct boolean not null,
+  source text not null default 'question'
+    check (source in ('mistake', 'question')),
+  self_assessed boolean not null default false,
+  time_spent_seconds integer not null default 0 check (time_spent_seconds >= 0),
+  session_id uuid references public.practice_sessions(id) on delete set null,
+  attempted_at timestamptz not null default now(),
+  created_at timestamptz not null default now(),
+  constraint attempts_one_target
+    check (not (mistake_id is not null and question_id is not null))
+);
+
+create table if not exists public.ai_analyses (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  mistake_id uuid not null unique references public.mistakes(id) on delete cascade,
+  concept text not null,
+  confirmed_facts jsonb not null default '[]'::jsonb
+    check (jsonb_typeof(confirmed_facts) = 'array'),
+  reasoning_error text not null,
+  likely_causes jsonb not null default '[]'::jsonb
+    check (jsonb_typeof(likely_causes) = 'array'),
+  missing_prerequisites jsonb not null default '[]'::jsonb
+    check (jsonb_typeof(missing_prerequisites) = 'array'),
+  suggested_approach jsonb not null default '[]'::jsonb
+    check (jsonb_typeof(suggested_approach) = 'array'),
+  review_topics jsonb not null default '[]'::jsonb
+    check (jsonb_typeof(review_topics) = 'array'),
+  prompt_version text not null default 'v1',
+  model text,
+  generated_at timestamptz not null default now(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.weakness_reports (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  summary text not null,
+  patterns jsonb not null default '[]'::jsonb
+    check (jsonb_typeof(patterns) = 'array'),
+  prompt_version text not null default 'v1',
+  model text,
+  generated_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+
+-- Ensure any pre-existing tables have all expected columns.
+alter table public.profiles add column if not exists email text;
+alter table public.profiles add column if not exists display_name text;
+alter table public.profiles add column if not exists created_at timestamptz not null default now();
+alter table public.profiles add column if not exists updated_at timestamptz not null default now();
+
+alter table public.subjects add column if not exists client_id text;
+alter table public.subjects add column if not exists created_at timestamptz not null default now();
+alter table public.subjects add column if not exists updated_at timestamptz not null default now();
+
+alter table public.mistakes add column if not exists client_id text;
+alter table public.mistakes add column if not exists subject_id uuid references public.subjects(id) on delete set null;
+alter table public.mistakes add column if not exists question text not null default '';
+alter table public.mistakes add column if not exists topic text not null default '';
+alter table public.mistakes add column if not exists difficulty text;
+alter table public.mistakes add column if not exists priority text not null default 'normal';
+alter table public.mistakes add column if not exists question_type text not null default 'openEnded';
+alter table public.mistakes add column if not exists answer_options jsonb not null default '[]'::jsonb;
+alter table public.mistakes add column if not exists correct_option_indexes jsonb not null default '[]'::jsonb;
+alter table public.mistakes add column if not exists accepted_answers jsonb not null default '[]'::jsonb;
+alter table public.mistakes add column if not exists model_answer text;
+alter table public.mistakes add column if not exists explanation text;
+alter table public.mistakes add column if not exists original_answer text;
+alter table public.mistakes add column if not exists why_wrong text;
+alter table public.mistakes add column if not exists notes text;
+alter table public.mistakes add column if not exists source text;
+alter table public.mistakes add column if not exists numerical_answer double precision;
+alter table public.mistakes add column if not exists numerical_tolerance double precision;
+alter table public.mistakes add column if not exists tags text[] not null default '{}';
+alter table public.mistakes add column if not exists archived boolean not null default false;
+alter table public.mistakes add column if not exists reviewed_at timestamptz;
+alter table public.mistakes add column if not exists image_path text;
+alter table public.mistakes add column if not exists created_at timestamptz not null default now();
+alter table public.mistakes add column if not exists updated_at timestamptz not null default now();
+
+alter table public.collections add column if not exists client_id text;
+alter table public.questions add column if not exists client_id text;
+alter table public.practice_sessions add column if not exists client_id text;
+alter table public.attempts add column if not exists client_id text;
+
+-- ---------------------------------------------------------------------------
+-- Ownership helpers (must be defined after tables exist)
+-- ---------------------------------------------------------------------------
+
 create or replace function public.owns_subject(p_subject_id uuid)
 returns boolean
 language sql
@@ -92,179 +302,23 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- Tables
--- ---------------------------------------------------------------------------
-
-create table if not exists public.profiles (
-  id uuid primary key references auth.users(id) on delete cascade,
-  email text,
-  display_name text check (display_name is null or char_length(display_name) <= 80),
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-create table if not exists public.subjects (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  name text not null check (char_length(trim(name)) between 1 and 60),
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-create table if not exists public.mistakes (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  subject_id uuid references public.subjects(id) on delete set null,
-  question text not null check (char_length(trim(question)) between 1 and 5000),
-  topic text not null default '',
-  difficulty text check (difficulty is null or difficulty in ('easy', 'medium', 'hard')),
-  priority text not null default 'normal' check (priority in ('low', 'normal', 'high')),
-  question_type text not null default 'openEnded' check (
-    question_type in (
-      'multipleChoice', 'multipleSelect', 'shortAnswer',
-      'openEnded', 'numerical', 'imageBased'
-    )
-  ),
-  answer_options jsonb not null default '[]'::jsonb
-    check (jsonb_typeof(answer_options) = 'array'),
-  correct_option_indexes jsonb not null default '[]'::jsonb
-    check (jsonb_typeof(correct_option_indexes) = 'array'),
-  accepted_answers jsonb not null default '[]'::jsonb
-    check (jsonb_typeof(accepted_answers) = 'array'),
-  model_answer text,
-  explanation text,
-  original_answer text,
-  why_wrong text,
-  notes text,
-  source text,
-  numerical_answer double precision,
-  numerical_tolerance double precision
-    check (numerical_tolerance is null or numerical_tolerance >= 0),
-  tags text[] not null default '{}',
-  archived boolean not null default false,
-  reviewed_at timestamptz,
-  image_path text,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-create table if not exists public.collections (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  name text not null check (char_length(trim(name)) between 1 and 60),
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-create table if not exists public.mistake_collections (
-  mistake_id uuid not null references public.mistakes(id) on delete cascade,
-  collection_id uuid not null references public.collections(id) on delete cascade,
-  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  created_at timestamptz not null default now(),
-  primary key (mistake_id, collection_id)
-);
-
-create table if not exists public.questions (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  subject_id uuid references public.subjects(id) on delete set null,
-  topic text not null check (char_length(trim(topic)) between 1 and 200),
-  type text not null check (type in ('mcq', 'multipleSelect', 'numerical', 'shortAnswer')),
-  prompt text not null check (char_length(trim(prompt)) between 1 and 5000),
-  options jsonb check (options is null or jsonb_typeof(options) = 'array'),
-  correct_answer jsonb not null,
-  numerical_tolerance double precision
-    check (numerical_tolerance is null or numerical_tolerance >= 0),
-  explanation text not null,
-  difficulty text,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-create table if not exists public.practice_sessions (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  mode text not null default 'due' check (mode in ('due', 'weak', 'all')),
-  subject_id uuid references public.subjects(id) on delete set null,
-  question_ids jsonb not null default '[]'::jsonb
-    check (jsonb_typeof(question_ids) = 'array'),
-  answered_count integer not null default 0 check (answered_count >= 0),
-  correct_count integer not null default 0 check (correct_count >= 0),
-  started_at timestamptz not null default now(),
-  completed_at timestamptz,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint practice_sessions_correct_within_answered
-    check (correct_count <= answered_count)
-);
-
-create table if not exists public.attempts (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  mistake_id uuid references public.mistakes(id) on delete set null,
-  question_id uuid references public.questions(id) on delete set null,
-  subject_id uuid references public.subjects(id) on delete set null,
-  topic text not null default '',
-  user_answer jsonb,
-  is_correct boolean not null,
-  source text not null default 'question'
-    check (source in ('mistake', 'question')),
-  self_assessed boolean not null default false,
-  time_spent_seconds integer not null default 0 check (time_spent_seconds >= 0),
-  session_id uuid references public.practice_sessions(id) on delete set null,
-  attempted_at timestamptz not null default now(),
-  created_at timestamptz not null default now(),
-  constraint attempts_one_target
-    check (not (mistake_id is not null and question_id is not null))
-);
-
-create table if not exists public.ai_analyses (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  mistake_id uuid not null unique references public.mistakes(id) on delete cascade,
-  concept text not null,
-  confirmed_facts jsonb not null default '[]'::jsonb
-    check (jsonb_typeof(confirmed_facts) = 'array'),
-  reasoning_error text not null,
-  likely_causes jsonb not null default '[]'::jsonb
-    check (jsonb_typeof(likely_causes) = 'array'),
-  missing_prerequisites jsonb not null default '[]'::jsonb
-    check (jsonb_typeof(missing_prerequisites) = 'array'),
-  suggested_approach jsonb not null default '[]'::jsonb
-    check (jsonb_typeof(suggested_approach) = 'array'),
-  review_topics jsonb not null default '[]'::jsonb
-    check (jsonb_typeof(review_topics) = 'array'),
-  prompt_version text not null default 'v1',
-  model text,
-  generated_at timestamptz not null default now(),
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-create table if not exists public.weakness_reports (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  summary text not null,
-  patterns jsonb not null default '[]'::jsonb
-    check (jsonb_typeof(patterns) = 'array'),
-  prompt_version text not null default 'v1',
-  model text,
-  generated_at timestamptz not null default now(),
-  created_at timestamptz not null default now()
-);
-
--- ---------------------------------------------------------------------------
 -- Indexes
 -- ---------------------------------------------------------------------------
 
 create unique index if not exists subjects_user_name_unique
   on public.subjects (user_id, lower(name));
+create unique index if not exists subjects_user_client_id_unique
+  on public.subjects (user_id, client_id) where client_id is not null;
 create index if not exists subjects_user_id_idx on public.subjects (user_id);
 
 create unique index if not exists collections_user_name_unique
   on public.collections (user_id, lower(name));
+create unique index if not exists collections_user_client_id_unique
+  on public.collections (user_id, client_id) where client_id is not null;
 create index if not exists collections_user_id_idx on public.collections (user_id);
 
+create unique index if not exists mistakes_user_client_id_unique
+  on public.mistakes (user_id, client_id) where client_id is not null;
 create index if not exists mistakes_user_created_idx
   on public.mistakes (user_id, created_at desc);
 create index if not exists mistakes_user_subject_idx
@@ -281,14 +335,20 @@ create index if not exists mistake_collections_collection_idx
 create index if not exists mistake_collections_user_idx
   on public.mistake_collections (user_id);
 
+create unique index if not exists questions_user_client_id_unique
+  on public.questions (user_id, client_id) where client_id is not null;
 create index if not exists questions_user_subject_idx
   on public.questions (user_id, subject_id);
 create index if not exists questions_user_created_idx
   on public.questions (user_id, created_at desc);
 
+create unique index if not exists practice_sessions_user_client_id_unique
+  on public.practice_sessions (user_id, client_id) where client_id is not null;
 create index if not exists practice_sessions_user_completed_idx
   on public.practice_sessions (user_id, completed_at desc);
 
+create unique index if not exists attempts_user_client_id_unique
+  on public.attempts (user_id, client_id) where client_id is not null;
 create index if not exists attempts_user_attempted_idx
   on public.attempts (user_id, attempted_at desc);
 create index if not exists attempts_user_mistake_idx
@@ -492,12 +552,16 @@ begin
   )
   on conflict (id) do nothing;
 
-  insert into public.subjects (user_id, name)
-  select new.id, default_name
-  from unnest(array[
-    'Mathematics', 'Physics', 'Chemistry', 'Biology',
-    'English', 'History', 'Computer Science', 'Unassigned'
-  ]) as default_name
+  insert into public.subjects (user_id, client_id, name)
+  values
+    (new.id, 'mathematics', 'Mathematics'),
+    (new.id, 'physics', 'Physics'),
+    (new.id, 'chemistry', 'Chemistry'),
+    (new.id, 'biology', 'Biology'),
+    (new.id, 'english', 'English'),
+    (new.id, 'history', 'History'),
+    (new.id, 'computerScience', 'Computer Science'),
+    (new.id, 'unassigned', 'Unassigned')
   on conflict do nothing;
 
   return new;

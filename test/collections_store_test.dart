@@ -74,31 +74,37 @@ void main() {
     expect(store.collections.map((entry) => entry.id), [first.id]);
   });
 
-  test('deleting a collection removes it from mistakes but keeps the mistakes', () async {
-    final collection = await store.addCollection('Hard problems');
-    final item = mistake('m1', collectionIds: [collection.id]);
-    await store.add(item);
+  test(
+    'deleting a collection removes it from mistakes but keeps the mistakes',
+    () async {
+      final collection = await store.addCollection('Hard problems');
+      final item = mistake('m1', collectionIds: [collection.id]);
+      await store.add(item);
 
-    await store.deleteCollection(collection.id);
+      await store.deleteCollection(collection.id);
 
-    expect(store.collections, isEmpty);
-    expect(store.all.single.id, 'm1');
-    expect(store.all.single.collectionIds, isEmpty);
-  });
+      expect(store.collections, isEmpty);
+      expect(store.all.single.id, 'm1');
+      expect(store.all.single.collectionIds, isEmpty);
+    },
+  );
 
-  test('setMistakeCollections keeps only real collection ids and preserves fields', () async {
-    final a = await store.addCollection('A');
-    final b = await store.addCollection('B');
-    final item = mistake('m1');
-    await store.add(item);
+  test(
+    'setMistakeCollections keeps only real collection ids and preserves fields',
+    () async {
+      final a = await store.addCollection('A');
+      final b = await store.addCollection('B');
+      final item = mistake('m1');
+      await store.add(item);
 
-    await store.setMistakeCollections(item, [a.id, 'missing-id', b.id, a.id]);
+      await store.setMistakeCollections(item, [a.id, 'missing-id', b.id, a.id]);
 
-    final updated = store.all.single;
-    expect(updated.collectionIds.toSet(), {a.id, b.id});
-    expect(updated.collectionIds, hasLength(2));
-    expect(updated.description, item.description);
-  });
+      final updated = store.all.single;
+      expect(updated.collectionIds.toSet(), {a.id, b.id});
+      expect(updated.collectionIds, hasLength(2));
+      expect(updated.description, item.description);
+    },
+  );
 
   test('extended mistake fields round-trip through Hive', () async {
     final photo = Uint8List.fromList([1, 2, 3, 4]);
@@ -155,33 +161,36 @@ void main() {
     expect(loaded.collectionIds, ['c1']);
   });
 
-  test('setReviewed keeps all extended fields and refreshes archive state', () async {
-    final item = Mistake(
-      id: 'm1',
-      classId: 'physics',
-      description: 'Question',
-      createdAt: DateTime(2026, 12, 1),
-      reviewed: false,
-      topic: 'Optics',
-      difficulty: MistakeDifficulty.easy,
-      priority: MistakePriority.low,
-      questionType: MistakeQuestionType.shortAnswer,
-      acceptedAnswers: const ['convex'],
-      whyWrong: 'Mixed up lens types.',
-      collectionIds: const ['c1'],
-    );
-    await store.add(item);
+  test(
+    'setReviewed keeps all extended fields and refreshes archive state',
+    () async {
+      final item = Mistake(
+        id: 'm1',
+        classId: 'physics',
+        description: 'Question',
+        createdAt: DateTime(2026, 12, 1),
+        reviewed: false,
+        topic: 'Optics',
+        difficulty: MistakeDifficulty.easy,
+        priority: MistakePriority.low,
+        questionType: MistakeQuestionType.shortAnswer,
+        acceptedAnswers: const ['convex'],
+        whyWrong: 'Mixed up lens types.',
+        collectionIds: const ['c1'],
+      );
+      await store.add(item);
 
-    await store.setReviewed(item, true, now: DateTime(2026, 12, 5));
+      await store.setReviewed(item, true, now: DateTime(2026, 12, 5));
 
-    final archived = store.all.single;
-    expect(archived.reviewed, isTrue);
-    expect(archived.reviewedAt, DateTime(2026, 12, 5));
-    expect(archived.topic, 'Optics');
-    expect(archived.acceptedAnswers, ['convex']);
-    expect(archived.whyWrong, 'Mixed up lens types.');
-    expect(archived.collectionIds, ['c1']);
-  });
+      final archived = store.all.single;
+      expect(archived.reviewed, isTrue);
+      expect(archived.reviewedAt, DateTime(2026, 12, 5));
+      expect(archived.topic, 'Optics');
+      expect(archived.acceptedAnswers, ['convex']);
+      expect(archived.whyWrong, 'Mixed up lens types.');
+      expect(archived.collectionIds, ['c1']);
+    },
+  );
 
   test('subject helpers list topics and tags sorted', () async {
     await store.add(

@@ -154,7 +154,6 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
         mistake: mistake,
         subjectName: subjectName,
         attempts: attempts,
-        // The button is an explicit request, so skip the response cache.
         refresh: true,
       );
       await _services.analysisStore.saveAnalysis(mistake.id, analysis);
@@ -208,11 +207,13 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
       if (store.collectionsChanges != null) store.collectionsChanges!,
       practiceStore.attemptsChanges,
       _services.analysisStore.changes,
+      if (_services.supabaseSync != null) _services.supabaseSync!,
     ]);
 
     return ListenableBuilder(
       listenable: listenable,
       builder: (context, _) {
+        final colors = AppColors.of(context);
         final mistake = store.all
             .where((entry) => entry.id == widget.mistakeId)
             .firstOrNull;
@@ -244,12 +245,16 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
         return Scaffold(
           appBar: AppBar(
             title: const Text('Mistake'),
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(1),
+              child: Divider(height: 1, color: colors.border),
+            ),
             actions: [
               IconButton(
                 key: const ValueKey('detail-edit-button'),
                 tooltip: 'Edit mistake',
                 onPressed: () => _edit(mistake),
-                icon: const Icon(Icons.edit_outlined, size: 20),
+                icon: const Icon(Icons.edit_outlined, size: 18),
               ),
               PopupMenuButton<_DetailAction>(
                 key: const ValueKey('detail-menu-button'),
@@ -262,46 +267,21 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
                       _delete(mistake);
                   }
                 },
-                itemBuilder: (context) {
-                  final colors = AppColors.of(context);
-                  return [
-                    PopupMenuItem(
-                      value: _DetailAction.archive,
-                      child: Row(
-                        children: [
-                          Icon(
-                            mistake.reviewed
-                                ? Icons.unarchive_outlined
-                                : Icons.archive_outlined,
-                            size: 17,
-                            color: colors.textMuted,
-                          ),
-                          const SizedBox(width: 9),
-                          Text(mistake.reviewed ? 'Restore' : 'Archive'),
-                        ],
-                      ),
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: _DetailAction.archive,
+                    child: Text(mistake.reviewed ? 'Restore' : 'Archive'),
+                  ),
+                  PopupMenuItem(
+                    value: _DetailAction.delete,
+                    child: Text(
+                      'Delete',
+                      style: TextStyle(color: colors.danger),
                     ),
-                    PopupMenuItem(
-                      value: _DetailAction.delete,
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.delete_outline_rounded,
-                            size: 17,
-                            color: colors.danger,
-                          ),
-                          const SizedBox(width: 9),
-                          Text(
-                            'Delete',
-                            style: TextStyle(color: colors.danger),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ];
-                },
+                  ),
+                ],
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
             ],
           ),
           body: SafeArea(
@@ -310,8 +290,8 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
               padding: EdgeInsets.zero,
               children: [
                 PageWidth(
-                  maxWidth: 860,
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+                  maxWidth: 840,
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 40),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -328,44 +308,29 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          FilledButton.icon(
+                          FilledButton(
                             key: const ValueKey('detail-practice-button'),
                             onPressed: () => _practiceThis(mistake),
-                            icon: const Icon(
-                              Icons.play_arrow_rounded,
-                              size: 18,
-                            ),
-                            label: const Text('Practice this'),
+                            child: const Text('Practice this'),
                           ),
-                          OutlinedButton.icon(
+                          OutlinedButton(
                             key: const ValueKey('detail-generate-button'),
                             onPressed: () => _generateSimilar(mistake),
-                            icon: const Icon(
-                              Icons.auto_awesome_outlined,
-                              size: 17,
-                            ),
-                            label: const Text('Generate similar'),
+                            child: const Text('Generate similar'),
                           ),
-                          OutlinedButton.icon(
+                          OutlinedButton(
                             key: const ValueKey('detail-collections-button'),
                             onPressed: () => _pickCollections(mistake),
-                            icon: const Icon(Icons.folder_outlined, size: 17),
-                            label: Text(
+                            child: Text(
                               collectionNames.isEmpty
                                   ? 'Add to collection'
                                   : 'Collections (${collectionNames.length})',
                             ),
                           ),
-                          OutlinedButton.icon(
+                          OutlinedButton(
                             key: const ValueKey('detail-archive-button'),
                             onPressed: () => _toggleArchive(mistake),
-                            icon: Icon(
-                              mistake.reviewed
-                                  ? Icons.unarchive_outlined
-                                  : Icons.archive_outlined,
-                              size: 17,
-                            ),
-                            label: Text(
+                            child: Text(
                               mistake.reviewed ? 'Restore' : 'Archive',
                             ),
                           ),
@@ -418,7 +383,7 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
         ? 'Due now'
         : 'Next review ${formatShortDate(snapshot.dueAt!)}';
     return SurfaceCard(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -426,7 +391,7 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
             spacing: 6,
             runSpacing: 6,
             children: [
-              Pill(label: subjectName, color: colors.accent),
+              Pill(label: subjectName),
               masteryPill(context, snapshot.status),
               Pill(label: mistake.questionType.label),
               if (mistake.difficulty != null)
@@ -436,53 +401,55 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
                   label: '${mistake.priority.label} priority',
                   color: mistake.priority == MistakePriority.high
                       ? colors.warning
-                      : colors.textMuted,
+                      : null,
                 ),
-              if (mistake.reviewed)
-                const Pill(label: 'Archived', icon: Icons.archive_outlined),
+              if (mistake.reviewed) const Pill(label: 'Archived'),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           Text(
             mistake.displayPrompt,
             style: theme.textTheme.headlineSmall?.copyWith(
-              fontSize: 21,
-              height: 1.35,
+              fontSize: 20,
+              height: 1.38,
             ),
           ),
           if (photo != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             Container(
               width: double.infinity,
               height: 220,
               decoration: BoxDecoration(
                 color: colors.surfaceRaised,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: colors.border),
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 child: Image.memory(photo, fit: BoxFit.contain),
               ),
             ),
           ],
+          if (mistake.topic.trim().isNotEmpty ||
+              mistake.tags.isNotEmpty ||
+              collectionNames.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (mistake.topic.trim().isNotEmpty)
+                  Pill(label: mistake.topic.trim()),
+                for (final tag in mistake.tags) TagPill(label: tag),
+                for (final name in collectionNames) Pill(label: name),
+              ],
+            ),
+          ],
           const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (mistake.topic.trim().isNotEmpty)
-                Pill(label: mistake.topic.trim(), icon: Icons.sell_outlined),
-              for (final tag in mistake.tags) TagPill(label: tag),
-              for (final name in collectionNames)
-                Pill(label: name, icon: Icons.folder_outlined),
-            ],
-          ),
-          const SizedBox(height: 12),
           Text(
             'Added ${formatDate(mistake.createdAt)}'
-            '${mistake.source == null ? '' : ' · From ${mistake.source}'}'
+            '${mistake.source == null ? '' : ' · ${mistake.source}'}'
             ' · $dueLine',
             style: theme.textTheme.bodySmall,
           ),
@@ -500,7 +467,7 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
     if (value == null || value.trim().isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -532,45 +499,63 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
         mistake.modelAnswer != null ||
         expected != 'No expected answer saved yet.';
     return SurfaceCard(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SectionHeader(
             title: 'Answer and review notes',
-            subtitle: 'What is correct, what you wrote, and why.',
+            subtitle:
+                'Expected solution, your original attempt, and takeaways.',
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           if (!hasAnswerContent)
             Text(
-              'No answer details saved yet. Tap Edit to add the correct '
-              'answer, your original answer, or an explanation.',
+              'No answer details saved yet. Edit this mistake to add the '
+              'expected answer, your original attempt, or an explanation.',
               style: theme.textTheme.bodySmall,
             )
           else ...[
             if (hasOptions) ...[
               Text('Answer options', style: theme.textTheme.labelMedium),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               for (var index = 0; index < mistake.answerOptions.length; index++)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        mistake.correctOptionIndexes.contains(index)
-                            ? Icons.check_circle_rounded
-                            : Icons.circle_outlined,
-                        size: 17,
-                        color: mistake.correctOptionIndexes.contains(index)
-                            ? colors.success
-                            : colors.textMuted,
+                      Container(
+                        width: 18,
+                        height: 18,
+                        margin: const EdgeInsets.only(top: 1),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: mistake.correctOptionIndexes.contains(index)
+                              ? colors.success.withValues(alpha: 0.14)
+                              : colors.surfaceRaised,
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border.all(
+                            color: mistake.correctOptionIndexes.contains(index)
+                                ? colors.success
+                                : colors.border,
+                          ),
+                        ),
+                        child: Text(
+                          String.fromCharCode(65 + index),
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: mistake.correctOptionIndexes.contains(index)
+                                ? colors.success
+                                : colors.textMuted,
+                          ),
+                        ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 9),
                       Expanded(
                         child: Text(
-                          '${String.fromCharCode(65 + index)}. '
-                          '${mistake.answerOptions[index]}',
+                          mistake.answerOptions[index],
                           style: theme.textTheme.bodyMedium?.copyWith(
                             fontWeight:
                                 mistake.correctOptionIndexes.contains(index)
@@ -582,7 +567,7 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
                     ],
                   ),
                 ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
             ],
             _infoSection(context, 'Expected answer', expected),
             _infoSection(
@@ -626,30 +611,35 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
       ('Interval', snapshot.attempts == 0 ? '—' : '${snapshot.intervalDays}d'),
     ];
     return SurfaceCard(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SectionHeader(
             title: 'Mastery and review',
             subtitle:
-                'Mastery grows with correct practice answers. A wrong '
-                'answer brings the question back sooner.',
+                'Intervals expand with consecutive correct answers and reset '
+                'after a miss.',
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           Wrap(
-            spacing: 20,
-            runSpacing: 12,
+            spacing: 24,
+            runSpacing: 14,
             children: [
               for (final tile in tiles)
                 SizedBox(
-                  width: 110,
+                  width: 112,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(tile.$1, style: theme.textTheme.labelMedium),
-                      const SizedBox(height: 3),
-                      Text(tile.$2, style: theme.textTheme.titleMedium),
+                      const SizedBox(height: 4),
+                      Text(
+                        tile.$2,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -669,27 +659,26 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
   ) {
     final theme = Theme.of(context);
     return SurfaceCard(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SectionHeader(
-            title: 'AI analysis',
+            title: 'Diagnostic breakdown',
             subtitle:
-                'Separates facts confirmed from your mistake and possible '
+                'Separates confirmed facts from your work and probable root '
                 'causes.',
           ),
-          const SizedBox(height: 12),
-          // A saved analysis stays readable without a configured AI proxy.
+          const SizedBox(height: 14),
           if (analysis != null) ...[
             _AnalysisView(analysis: analysis),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
           ],
           if (!configured)
             const MessageBanner(
               message:
-                  'AI is not connected. Set AI_PROXY_URL to your AI proxy '
-                  'endpoint and rebuild the app to turn on analysis.',
+                  'Diagnostic service is not connected. Configure Supabase in '
+                  '.env or open Cloud settings.',
             )
           else ...[
             if (_analyzing)
@@ -698,14 +687,14 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
                 child: Row(
                   children: [
                     const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 1.8),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Analyzing this mistake…',
+                        'Analyzing mistake…',
                         style: theme.textTheme.bodySmall,
                       ),
                     ),
@@ -717,22 +706,16 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: MessageBanner(message: _analysisError!, isError: true),
               ),
-            FilledButton.icon(
+            OutlinedButton(
               key: const ValueKey('detail-analyze-button'),
               onPressed: _analyzing
                   ? null
                   : () => _analyze(mistake, subjectName),
-              icon: Icon(
-                analysis == null
-                    ? Icons.auto_awesome_rounded
-                    : Icons.refresh_rounded,
-                size: 17,
-              ),
-              label: Text(
+              child: Text(
                 _analyzing
                     ? 'Analyzing…'
                     : analysis == null
-                    ? 'Analyze with AI'
+                    ? 'Run analysis'
                     : 'Refresh analysis',
               ),
             ),
@@ -751,23 +734,24 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
     final colors = AppColors.of(context);
     final theme = Theme.of(context);
     return SurfaceCard(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SectionHeader(
             title: 'Explanation',
-            subtitle: 'Ask for a walkthrough in the style you need.',
+            subtitle:
+                'Generate a targeted walkthrough in the format you prefer.',
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           if (!configured)
             Text(
-              'Connect AI to get explanations in different styles.',
+              'Connect Supabase to generate step-by-step explanations.',
               style: theme.textTheme.bodySmall,
             )
           else ...[
             Wrap(
-              spacing: 7,
+              spacing: 6,
               runSpacing: 6,
               children: [
                 for (final style in ExplanationStyle.values)
@@ -780,19 +764,13 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
+            const SizedBox(height: 14),
+            OutlinedButton(
               key: const ValueKey('detail-explain-button'),
               onPressed: _explaining
                   ? null
                   : () => _explain(mistake, subjectName),
-              icon: Icon(
-                _explaining
-                    ? Icons.hourglass_top_rounded
-                    : Icons.lightbulb_outline_rounded,
-                size: 17,
-              ),
-              label: Text(
+              child: Text(
                 _explaining
                     ? 'Writing explanation…'
                     : _explanation == null
@@ -805,22 +783,19 @@ class _MistakeDetailScreenState extends State<MistakeDetailScreen> {
               MessageBanner(message: _explainError!, isError: true),
             ],
             if (_explanation != null) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: colors.surfaceRaised,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: colors.border),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Pill(
-                      label: _explanationStyle?.label ?? _style.label,
-                      color: colors.accent,
-                    ),
+                    Pill(label: _explanationStyle?.label ?? _style.label),
                     const SizedBox(height: 10),
                     Text(
                       _explanation!,
@@ -848,10 +823,10 @@ class _AnalysisView extends StatelessWidget {
     final theme = Theme.of(context);
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: colors.surfaceRaised,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: colors.border),
       ),
       child: Column(
@@ -860,11 +835,10 @@ class _AnalysisView extends StatelessWidget {
           Text(analysis.concept, style: theme.textTheme.titleMedium),
           const SizedBox(height: 3),
           Text(
-            'Saved ${formatRelativeDate(analysis.generatedAt)}'
-            '${analysis.model == null ? '' : ' · ${analysis.model}'}',
+            'Saved ${formatRelativeDate(analysis.generatedAt)}',
             style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           _Block(
             title: 'Confirmed from your mistake',
             child: analysis.confirmedFacts.isEmpty
@@ -876,11 +850,7 @@ class _AnalysisView extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       for (final fact in analysis.confirmedFacts)
-                        _Bullet(
-                          text: fact,
-                          icon: Icons.check_rounded,
-                          color: colors.success,
-                        ),
+                        _Bullet(text: fact, dotColor: colors.success),
                     ],
                   ),
           ),
@@ -896,7 +866,7 @@ class _AnalysisView extends StatelessWidget {
           ),
           _Block(
             title: 'Possible causes (not confirmed)',
-            subtitle: 'Treat these as ideas to check, not proven reasons.',
+            subtitle: 'Hypotheses to verify against your work.',
             child: analysis.likelyCauses.isEmpty
                 ? Text(
                     'No likely causes were listed.',
@@ -905,14 +875,14 @@ class _AnalysisView extends StatelessWidget {
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (final cause in analysis.likelyCauses) ...[
+                      for (final cause in analysis.likelyCauses)
                         Container(
                           width: double.infinity,
                           margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.all(10),
+                          padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
                             color: colors.surface,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: colors.border),
                           ),
                           child: Column(
@@ -920,11 +890,9 @@ class _AnalysisView extends StatelessWidget {
                             children: [
                               Pill(
                                 label: cause.confidenceLabel,
-                                color: switch (cause.confidence) {
-                                  'high' => colors.warning,
-                                  'medium' => colors.accent,
-                                  _ => colors.textMuted,
-                                },
+                                color: cause.confidence == 'high'
+                                    ? colors.warning
+                                    : null,
                               ),
                               const SizedBox(height: 6),
                               Text(
@@ -943,7 +911,6 @@ class _AnalysisView extends StatelessWidget {
                             ],
                           ),
                         ),
-                      ],
                     ],
                   ),
           ),
@@ -954,7 +921,7 @@ class _AnalysisView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   for (final item in analysis.missingPrerequisites)
-                    _Bullet(text: item, color: colors.warning),
+                    _Bullet(text: item, dotColor: colors.warning),
                 ],
               ),
             ),
@@ -979,7 +946,10 @@ class _AnalysisView extends StatelessWidget {
                             '${index + 1}.',
                             style: theme.textTheme.bodySmall?.copyWith(
                               fontWeight: FontWeight.w600,
-                              color: colors.accent,
+                              color: colors.textMuted,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ),
@@ -1005,15 +975,10 @@ class _AnalysisView extends StatelessWidget {
                 spacing: 6,
                 runSpacing: 6,
                 children: [
-                  for (final topic in analysis.reviewTopics)
-                    Pill(label: topic, color: colors.accent),
+                  for (final topic in analysis.reviewTopics) Pill(label: topic),
                 ],
               ),
             ),
-          Text(
-            'AI can make mistakes. Check the facts against your own work.',
-            style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
-          ),
         ],
       ),
     );
@@ -1052,31 +1017,30 @@ class _Block extends StatelessWidget {
 }
 
 class _Bullet extends StatelessWidget {
-  const _Bullet({required this.text, this.icon, this.color});
+  const _Bullet({required this.text, this.dotColor});
 
   final String text;
-  final IconData? icon;
-  final Color? color;
+  final Color? dotColor;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final theme = Theme.of(context);
-    final tint = color ?? colors.accent;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 5),
+      padding: const EdgeInsets.only(bottom: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Icon(
-              icon ?? Icons.circle,
-              size: icon == null ? 7 : 15,
-              color: tint,
+          Container(
+            width: 5,
+            height: 5,
+            margin: const EdgeInsets.only(top: 6),
+            decoration: BoxDecoration(
+              color: dotColor ?? colors.textMuted,
+              shape: BoxShape.circle,
             ),
           ),
-          const SizedBox(width: 7),
+          const SizedBox(width: 9),
           Expanded(
             child: Text(
               text,

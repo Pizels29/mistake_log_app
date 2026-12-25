@@ -81,6 +81,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       store.classesChanges,
       practiceStore.attemptsChanges,
       practiceStore.questionsChanges,
+      if (services.supabaseSync != null) services.supabaseSync!,
     ]);
 
     return ListenableBuilder(
@@ -147,17 +148,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   if (isEmpty)
                     SurfaceCard(
                       child: EmptyState(
-                        icon: Icons.auto_stories_outlined,
+                        icon: Icons.layers_outlined,
                         title: 'Start your mistake log',
                         message:
-                            'Add a mistake from class, a quiz, or homework. '
-                            'Then review it in practice sessions and watch weak '
-                            'topics fade.',
-                        action: FilledButton.icon(
+                            'Capture questions you missed in class, quizzes, or '
+                            'problem sets. Review them on schedule until weak '
+                            'topics become automatic.',
+                        action: FilledButton(
                           key: const ValueKey('dashboard-empty-add-button'),
                           onPressed: widget.onAddMistake,
-                          icon: const Icon(Icons.add_rounded, size: 18),
-                          label: const Text('Add your first mistake'),
+                          child: const Text('Add your first mistake'),
                         ),
                       ),
                     )
@@ -172,7 +172,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     ? '1 active'
                                     : '$activeMistakes active')
                               : '$activeMistakes active · ${mistakes.length - activeMistakes} archived',
-                          icon: Icons.bookmark_border_rounded,
                         ),
                         StatCard(
                           label: 'Due for review',
@@ -180,16 +179,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           caption: dueCount == 0
                               ? 'Nothing due right now'
                               : 'Ready to practice now',
-                          icon: Icons.event_repeat_rounded,
-                          tone: AppColors.of(context).warning,
+                          tone: dueCount > 0
+                              ? AppColors.of(context).warning
+                              : null,
                         ),
                         StatCard(
                           label: 'Mastered',
                           value: '$masteredCount',
                           caption:
                               'of ${activeItems.length} ${activeItems.length == 1 ? 'question' : 'questions'}',
-                          icon: Icons.verified_outlined,
-                          tone: AppColors.of(context).success,
+                          tone: masteredCount > 0
+                              ? AppColors.of(context).success
+                              : null,
                         ),
                         _GoalCard(
                           count: todayAttempts.length,
@@ -198,7 +199,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 18),
                     LayoutBuilder(
                       builder: (context, constraints) {
                         final topicsCard = _WeakestTopicsCard(
@@ -226,7 +227,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           onOpen: widget.onOpenMistake,
                           onViewAll: widget.onOpenLibrary,
                         );
-                        final aiCard = _AiInsightCard(
+                        final insightCard = _StudyInsightCard(
                           configured: services.aiService.isConfigured,
                           hasMistakes: mistakes.isNotEmpty,
                           loading: _analyzing,
@@ -255,7 +256,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   children: [
                                     subjectsCard,
                                     const SizedBox(height: 16),
-                                    aiCard,
+                                    insightCard,
                                   ],
                                 ),
                               ),
@@ -270,7 +271,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             const SizedBox(height: 16),
                             recentCard,
                             const SizedBox(height: 16),
-                            aiCard,
+                            insightCard,
                           ],
                         );
                       },
@@ -301,11 +302,10 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
     final theme = Theme.of(context);
     final summary = dueCount == 0
-        ? 'Nothing is due right now.'
-        : '$dueCount ${dueCount == 1 ? 'question is' : 'questions are'} due for review.';
+        ? 'All caught up'
+        : '$dueCount ${dueCount == 1 ? 'item' : 'items'} due for review';
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -323,18 +323,10 @@ class _Header extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
-        FilledButton.icon(
+        FilledButton(
           key: const ValueKey('dashboard-start-practice'),
           onPressed: canPractice ? onStartPractice : null,
-          icon: Icon(
-            dueCount > 0 ? Icons.play_arrow_rounded : Icons.school_outlined,
-            size: 18,
-          ),
-          label: Text(dueCount > 0 ? 'Review $dueCount due' : 'Start practice'),
-          style: FilledButton.styleFrom(
-            backgroundColor: colors.accent,
-            foregroundColor: colors.onAccent,
-          ),
+          child: Text(dueCount > 0 ? 'Review $dueCount due' : 'Start practice'),
         ),
       ],
     );
@@ -349,11 +341,7 @@ class _StatsGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final columns = constraints.maxWidth >= 860
-          ? 4
-          : constraints.maxWidth >= 560
-          ? 2
-          : 2;
+      final columns = constraints.maxWidth >= 860 ? 4 : 2;
       const spacing = 12.0;
       final width = (constraints.maxWidth - spacing * (columns - 1)) / columns;
       return Wrap(
@@ -391,14 +379,6 @@ class _GoalCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(
-                done
-                    ? Icons.local_fire_department_rounded
-                    : Icons.flag_outlined,
-                size: 16,
-                color: colors.accent,
-              ),
-              const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   "Today's goal",
@@ -407,24 +387,38 @@ class _GoalCard extends StatelessWidget {
                   style: theme.textTheme.labelMedium,
                 ),
               ),
+              if (done)
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: colors.success,
+                    shape: BoxShape.circle,
+                  ),
+                ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Text(
             '$count / $goal',
             style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.6,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.8,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
-          const SizedBox(height: 8),
-          ProgressBar(value: ratio, height: 5),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
+          ProgressBar(
+            value: ratio,
+            height: 4,
+            color: done ? colors.success : colors.text,
+          ),
+          const SizedBox(height: 6),
           Text(
             done
-                ? 'Goal reached${count > 0 ? ' · $correct correct' : ''}'
-                : '${goal - count} more ${goal - count == 1 ? 'answer' : 'answers'} to reach the goal',
-            maxLines: 2,
+                ? 'Complete${count > 0 ? ' · $correct correct' : ''}'
+                : '${goal - count} remaining today',
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall,
           ),
@@ -456,17 +450,21 @@ class _WeakestTopicsCard extends StatelessWidget {
         children: [
           const SectionHeader(
             title: 'Weakest topics',
-            subtitle: 'Topics with recent errors or no practice yet.',
+            subtitle: 'Topics with recent misses or unreviewed items.',
           ),
           const SizedBox(height: 14),
           if (topics.isEmpty)
             Text(
-              'No weak topics yet. Practice a few questions to see patterns here.',
+              'No weak topics yet. Practice a few questions to surface patterns.',
               style: theme.textTheme.bodySmall,
             )
           else
             for (var index = 0; index < topics.length; index++) ...[
-              if (index > 0) const SizedBox(height: 12),
+              if (index > 0)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Divider(height: 1, color: colors.border),
+                ),
               _TopicRow(
                 topic: topics[index],
                 subjectName: topics[index].subjectId == null
@@ -481,21 +479,6 @@ class _WeakestTopicsCard extends StatelessWidget {
                 ),
               ),
             ],
-          if (topics.isEmpty)
-            const SizedBox.shrink()
-          else
-            const SizedBox(height: 4),
-          if (topics.isNotEmpty)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Accuracy comes from your practice history.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
-                  color: colors.textMuted,
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -528,7 +511,7 @@ class _TopicRow extends StatelessWidget {
         '${formatPercent(accuracy)} accuracy · ${topic.attempts} ${topic.attempts == 1 ? 'attempt' : 'attempts'}',
     ].join(' · ');
     final barColor = accuracy == null
-        ? colors.warning
+        ? colors.borderStrong
         : accuracy < 0.5
         ? colors.danger
         : accuracy < 0.8
@@ -558,16 +541,15 @@ class _TopicRow extends StatelessWidget {
             TextButton(
               onPressed: onPractice,
               style: TextButton.styleFrom(
-                minimumSize: const Size(0, 32),
+                minimumSize: const Size(0, 30),
                 padding: const EdgeInsets.symmetric(horizontal: 10),
-                foregroundColor: colors.accent,
               ),
               child: const Text('Practice'),
             ),
           ],
         ),
-        const SizedBox(height: 6),
-        ProgressBar(value: accuracy ?? 0.08, color: barColor, height: 5),
+        const SizedBox(height: 8),
+        ProgressBar(value: accuracy ?? 0.06, color: barColor, height: 3.5),
       ],
     );
   }
@@ -588,33 +570,24 @@ class _SubjectPerformanceCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SectionHeader(
-            title: 'Subject performance',
-            subtitle: 'Accuracy from practice attempts.',
+            title: 'Subjects',
+            subtitle: 'Accuracy across recorded attempts.',
           ),
           const SizedBox(height: 14),
           if (rows.isEmpty)
-            Text(
-              'No subject activity yet. Add a mistake or start a practice session.',
-              style: theme.textTheme.bodySmall,
-            )
+            Text('No subject activity yet.', style: theme.textTheme.bodySmall)
           else
             for (var index = 0; index < rows.length; index++) ...[
-              if (index > 0) const SizedBox(height: 12),
+              if (index > 0)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Divider(height: 1, color: colors.border),
+                ),
               _SubjectRow(
                 row: rows[index],
                 onPractice: () => onPractice(rows[index].subjectId),
               ),
             ],
-          if (rows.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Text(
-              'Sorted by lowest accuracy first.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 11,
-                color: colors.textMuted,
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -665,14 +638,15 @@ class _SubjectRow extends StatelessWidget {
                   accuracy == null ? '—' : formatPercent(accuracy),
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: accuracy == null ? colors.textMuted : colors.text,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 2),
             Text(detail, style: theme.textTheme.bodySmall),
-            const SizedBox(height: 6),
-            ProgressBar(value: accuracy ?? 0, color: barColor, height: 5),
+            const SizedBox(height: 7),
+            ProgressBar(value: accuracy ?? 0, color: barColor, height: 3.5),
           ],
         ),
       ),
@@ -700,6 +674,7 @@ class _RecentMistakesCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     return SurfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -708,26 +683,31 @@ class _RecentMistakesCard extends StatelessWidget {
             title: 'Recent mistakes',
             trailing: TextButton(
               onPressed: onViewAll,
-              child: const Text('View library'),
+              child: const Text('View all'),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           if (mistakes.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
-                'No mistakes yet. Add the first one to get started.',
+                'No mistakes recorded yet.',
                 style: theme.textTheme.bodySmall,
               ),
             )
           else
-            for (final mistake in mistakes)
+            for (var index = 0; index < mistakes.length; index++) ...[
+              if (index > 0) Divider(height: 1, color: colors.border),
               _RecentRow(
-                mistake: mistake,
-                subjectName: subjectNames[mistake.classId] ?? 'Unassigned',
-                status: snapshots[mistake.id]?.status ?? MasteryStatus.fresh,
-                onTap: () => onOpen(mistake.id),
+                mistake: mistakes[index],
+                subjectName:
+                    subjectNames[mistakes[index].classId] ?? 'Unassigned',
+                status:
+                    snapshots[mistakes[index].id]?.status ??
+                    MasteryStatus.fresh,
+                onTap: () => onOpen(mistakes[index].id),
               ),
+            ],
         ],
       ),
     );
@@ -752,9 +732,9 @@ class _RecentRow extends StatelessWidget {
     final theme = Theme.of(context);
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 9),
+        padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -778,7 +758,7 @@ class _RecentRow extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             masteryPill(context, status),
           ],
         ),
@@ -787,8 +767,8 @@ class _RecentRow extends StatelessWidget {
   }
 }
 
-class _AiInsightCard extends StatelessWidget {
-  const _AiInsightCard({
+class _StudyInsightCard extends StatelessWidget {
+  const _StudyInsightCard({
     required this.configured,
     required this.hasMistakes,
     required this.loading,
@@ -806,48 +786,41 @@ class _AiInsightCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
     final theme = Theme.of(context);
     return SurfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SectionHeader(
-            title: 'AI study insight',
-            subtitle: 'Find repeated weak topics in your saved work.',
-            trailing: Icon(
-              Icons.auto_awesome_outlined,
-              size: 18,
-              color: colors.accent,
-            ),
+          const SectionHeader(
+            title: 'Study insight',
+            subtitle: 'Recurring error patterns across your log.',
           ),
           const SizedBox(height: 14),
           if (!configured)
             const MessageBanner(
               message:
-                  'AI is not connected. Set AI_PROXY_URL to your AI proxy '
-                  'endpoint and rebuild the app to turn on analysis and '
-                  'explanations.',
+                  'Insight service is not connected. Add SUPABASE_URL and '
+                  'SUPABASE_ANON_KEY in .env or open Cloud settings.',
             )
           else ...[
             if (report == null && !loading && error == null)
               Text(
-                'Ask AI to find patterns across your mistakes and practice '
-                'history. Treat the result as suggestions, not a diagnosis.',
+                'Synthesize patterns across your saved mistakes and practice '
+                'history to identify what to review next.',
                 style: theme.textTheme.bodySmall,
               ),
             if (loading)
               Row(
                 children: [
                   const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 1.8),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Analyzing your mistakes…',
+                      'Synthesizing error patterns…',
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
@@ -858,17 +831,11 @@ class _AiInsightCard extends StatelessWidget {
               _WeaknessReportView(report: report!),
               const SizedBox(height: 4),
             ],
-            const SizedBox(height: 12),
-            FilledButton.icon(
+            const SizedBox(height: 14),
+            OutlinedButton(
               key: const ValueKey('weakness-analyze-button'),
               onPressed: hasMistakes && !loading ? onAnalyze : null,
-              icon: Icon(
-                report == null
-                    ? Icons.auto_awesome_rounded
-                    : Icons.refresh_rounded,
-                size: 17,
-              ),
-              label: Text(
+              child: Text(
                 loading
                     ? 'Analyzing…'
                     : report == null
@@ -879,7 +846,7 @@ class _AiInsightCard extends StatelessWidget {
             if (!hasMistakes) ...[
               const SizedBox(height: 8),
               Text(
-                'Add a mistake first to turn on analysis.',
+                'Add a mistake first to analyze patterns.',
                 style: theme.textTheme.bodySmall,
               ),
             ],
@@ -906,8 +873,8 @@ class _WeaknessReportView extends StatelessWidget {
         const SizedBox(height: 12),
         if (report.patterns.isEmpty)
           Text(
-            'No strong patterns found yet. Keep adding mistakes and practice '
-            'attempts, then check again.',
+            'No strong patterns surfaced yet. Record a few more practice '
+            'attempts and re-run.',
             style: theme.textTheme.bodySmall,
           )
         else
@@ -917,7 +884,7 @@ class _WeaknessReportView extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: colors.surfaceRaised,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: colors.border),
               ),
               child: Column(
@@ -937,9 +904,7 @@ class _WeaknessReportView extends StatelessWidget {
                         label: pattern.confidenceLabel,
                         color: pattern.confidence == 'high'
                             ? colors.warning
-                            : pattern.confidence == 'medium'
-                            ? colors.accent
-                            : colors.textMuted,
+                            : null,
                       ),
                     ],
                   ),
@@ -952,28 +917,13 @@ class _WeaknessReportView extends StatelessWidget {
                   ),
                   const SizedBox(height: 7),
                   Text(pattern.evidence, style: theme.textTheme.bodySmall),
-                  const SizedBox(height: 7),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 14,
-                          color: colors.accent,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          pattern.recommendation,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.text,
-                          ),
-                        ),
-                      ),
-                    ],
+                  const SizedBox(height: 6),
+                  Text(
+                    pattern.recommendation,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.text,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ],
               ),
@@ -981,9 +931,7 @@ class _WeaknessReportView extends StatelessWidget {
             const SizedBox(height: 8),
           ],
         Text(
-          'Possible patterns only. Check them against your own experience.'
-          '${report.model == null ? '' : ' · ${report.model}'} · '
-          '${formatRelativeDate(report.generatedAt)}',
+          'Updated ${formatRelativeDate(report.generatedAt)}',
           style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
         ),
       ],

@@ -12,6 +12,7 @@ class Question {
     this.numericalTolerance,
     required this.explanation,
     this.difficulty,
+    this.updatedAt,
   });
 
   final String id;
@@ -24,6 +25,7 @@ class Question {
   final double? numericalTolerance;
   final String explanation;
   final String? difficulty;
+  final DateTime? updatedAt;
 
   Map<String, Object?> toMap() => {
     'id': id,
@@ -36,6 +38,7 @@ class Question {
     'numericalTolerance': numericalTolerance,
     'explanation': explanation,
     'difficulty': difficulty,
+    'updatedAt': updatedAt?.toIso8601String(),
   };
 
   factory Question.fromMap(Map<dynamic, dynamic> map) {
@@ -58,6 +61,23 @@ class Question {
       numericalTolerance: (map['numericalTolerance'] as num?)?.toDouble(),
       explanation: map['explanation'] as String,
       difficulty: map['difficulty'] as String?,
+      updatedAt: map['updatedAt'] is String
+          ? DateTime.tryParse(map['updatedAt'] as String)
+          : null,
     );
   }
+
+  Question withUpdatedAt(DateTime value) => Question(
+    id: id,
+    classId: classId,
+    conceptName: conceptName,
+    type: type,
+    prompt: prompt,
+    options: options,
+    correctAnswer: correctAnswer,
+    numericalTolerance: numericalTolerance,
+    explanation: explanation,
+    difficulty: difficulty,
+    updatedAt: value,
+  );
 }

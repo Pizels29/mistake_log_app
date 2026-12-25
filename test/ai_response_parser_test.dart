@@ -74,7 +74,13 @@ void main() {
       final fields = _analysisFields()..remove('concept');
       expect(
         () => AiResponseParser.parseAnalysis(_analysisBody(fields)),
-        throwsA(isA<AiException>().having((error) => error.message, 'message', contains('concept'))),
+        throwsA(
+          isA<AiException>().having(
+            (error) => error.message,
+            'message',
+            contains('concept'),
+          ),
+        ),
       );
     });
 
@@ -148,7 +154,8 @@ void main() {
 
     test('rejects empty, too long, or malformed explanations', () {
       expect(
-        () => AiResponseParser.parseExplanation(jsonEncode({'explanation': ' '})),
+        () =>
+            AiResponseParser.parseExplanation(jsonEncode({'explanation': ' '})),
         throwsA(isA<AiException>()),
       );
       expect(

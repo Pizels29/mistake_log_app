@@ -220,6 +220,7 @@ class _QuestionGenerationScreenState extends State<QuestionGenerationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final source = widget.sourceMistake;
     return PopScope(
       canPop: false,
@@ -229,53 +230,65 @@ class _QuestionGenerationScreenState extends State<QuestionGenerationScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Generate questions'),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1),
+            child: Divider(height: 1, color: colors.border),
+          ),
           leading: IconButton(
             tooltip: 'Back to practice',
             onPressed: () => Navigator.of(context).pop(_savedCount > 0),
-            icon: const Icon(Icons.arrow_back_rounded),
+            icon: const Icon(Icons.arrow_back_rounded, size: 19),
           ),
         ),
         body: SafeArea(
           top: false,
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
+              constraints: const BoxConstraints(maxWidth: 740),
               child: ListView(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 36),
                 children: [
                   if (source != null) ...[
                     MessageBanner(
                       message:
-                          'Similar questions will use your saved mistake as '
-                          'context: “${excerpt(source.displayPrompt, maxLength: 100)}”',
+                          'Using saved mistake as reference: '
+                          '“${excerpt(source.displayPrompt, maxLength: 100)}”',
                     ),
                     const SizedBox(height: 14),
                   ],
                   _buildForm(),
                   if (_generating) ...[
-                    const SizedBox(height: 32),
-                    const Center(child: CircularProgressIndicator()),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 28),
+                    const Center(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     Text(
-                      'Generating questions…',
+                      'Generating practice set…',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
                   if (_error case final error?) ...[
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 18),
                     _MessagePanel(message: error, isError: true),
                     if (_generated.isEmpty) ...[
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: _generating || _saving ? null : _generate,
-                        icon: const Icon(Icons.refresh_rounded),
-                        label: const Text('Retry'),
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton(
+                          onPressed: _generating || _saving ? null : _generate,
+                          child: const Text('Retry'),
+                        ),
                       ),
                     ],
                   ],
                   if (_success case final success?) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                     _MessagePanel(message: success, isError: false),
                   ],
                   if (!_generating && _generated.isEmpty) ...[
@@ -283,13 +296,13 @@ class _QuestionGenerationScreenState extends State<QuestionGenerationScreen> {
                     _EmptyGenerationState(hasGenerated: _savedCount > 0),
                   ],
                   if (_generated.isNotEmpty) ...[
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 22),
                     Row(
                       children: [
                         Expanded(
                           child: Text(
                             '${_generated.length} ${_generated.length == 1 ? 'question' : 'questions'} to review',
-                            style: Theme.of(context).textTheme.titleLarge,
+                            style: Theme.of(context).textTheme.titleMedium,
                           ),
                         ),
                         TextButton(
@@ -298,7 +311,7 @@ class _QuestionGenerationScreenState extends State<QuestionGenerationScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     for (final question in _generated) ...[
                       _GeneratedQuestionCard(
                         question: question,
@@ -306,12 +319,12 @@ class _QuestionGenerationScreenState extends State<QuestionGenerationScreen> {
                         onSave: () => _saveQuestion(question),
                         onDiscard: () => _discard(question),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                     ],
-                    FilledButton.icon(
+                    const SizedBox(height: 4),
+                    FilledButton(
                       onPressed: _saving ? null : _saveAll,
-                      icon: const Icon(Icons.save_outlined),
-                      label: Text(
+                      child: Text(
                         _saving
                             ? 'Saving…'
                             : 'Save all ${_generated.length} ${_generated.length == 1 ? 'question' : 'questions'}',
@@ -330,13 +343,13 @@ class _QuestionGenerationScreenState extends State<QuestionGenerationScreen> {
   Widget _buildForm() => Form(
     key: _formKey,
     child: SurfaceCard(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Create a practice set',
-            style: Theme.of(context).textTheme.titleLarge,
+          const SectionHeader(
+            title: 'Create a practice set',
+            subtitle: 'Configure topic, difficulty, and format.',
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<String>(
@@ -438,11 +451,10 @@ class _QuestionGenerationScreenState extends State<QuestionGenerationScreen> {
                   },
           ),
           const SizedBox(height: 18),
-          FilledButton.icon(
+          FilledButton(
             key: const ValueKey('generate-questions-button'),
             onPressed: _generating || _saving ? null : _generate,
-            icon: const Icon(Icons.auto_awesome_rounded),
-            label: Text(_generating ? 'Generating…' : 'Generate questions'),
+            child: Text(_generating ? 'Generating…' : 'Generate questions'),
           ),
         ],
       ),
@@ -487,20 +499,25 @@ class _GeneratedQuestionCard extends StatelessWidget {
     final colors = AppColors.of(context);
     final theme = Theme.of(context);
     return SurfaceCard(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '${question.conceptName} · ${question.difficulty ?? 'Unspecified'}',
-            style: theme.textTheme.labelMedium,
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              Pill(label: question.conceptName),
+              if (question.difficulty != null)
+                Pill(label: question.difficulty!),
+            ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Text(
             question.prompt,
             style: theme.textTheme.titleMedium?.copyWith(
-              fontSize: 16,
-              height: 1.4,
+              fontSize: 15.5,
+              height: 1.42,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -511,36 +528,50 @@ class _GeneratedQuestionCard extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Text(
                   '${String.fromCharCode(65 + index)}. ${options[index]}',
-                  style: theme.textTheme.bodySmall,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.text,
+                  ),
                 ),
               ),
           ],
           const SizedBox(height: 12),
-          Text(
-            'Answer: $_answer',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: colors.text,
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: colors.surfaceRaised,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: colors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Answer: $_answer',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: colors.text,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  question.explanation,
+                  style: theme.textTheme.bodySmall?.copyWith(height: 1.45),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            question.explanation,
-            style: theme.textTheme.bodySmall?.copyWith(height: 1.4),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
+          const SizedBox(height: 12),
+          Row(
             children: [
-              TextButton.icon(
+              TextButton(
                 onPressed: saving ? null : onDiscard,
-                icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                label: const Text('Discard'),
+                child: const Text('Discard'),
               ),
-              OutlinedButton.icon(
+              const SizedBox(width: 8),
+              OutlinedButton(
                 onPressed: saving ? null : onSave,
-                icon: const Icon(Icons.save_outlined, size: 18),
-                label: const Text('Save question'),
+                child: const Text('Save question'),
               ),
             ],
           ),
@@ -568,27 +599,18 @@ class _EmptyGenerationState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
     final theme = Theme.of(context);
     return Column(
       children: [
-        Icon(
-          hasGenerated
-              ? Icons.check_circle_outline
-              : Icons.auto_awesome_outlined,
-          color: colors.textMuted,
-          size: 28,
-        ),
-        const SizedBox(height: 10),
         Text(
           hasGenerated ? 'No questions left to review' : 'Ready when you are',
           style: theme.textTheme.titleSmall,
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Text(
           hasGenerated
               ? 'Generate another set or return to practice.'
-              : 'Choose a subject and topic to create a practice set.',
+              : 'Select a subject and topic above to draft practice questions.',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall,
         ),

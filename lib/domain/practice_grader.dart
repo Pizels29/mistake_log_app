@@ -30,8 +30,7 @@ class PracticeGrader {
     if (item.isSelfAssessed) return true;
     return switch (item.type) {
       MistakeQuestionType.multipleChoice => answer is int,
-      MistakeQuestionType.multipleSelect =>
-        answer is List && answer.isNotEmpty,
+      MistakeQuestionType.multipleSelect => answer is List && answer.isNotEmpty,
       MistakeQuestionType.shortAnswer =>
         answer is String && answer.trim().isNotEmpty,
       MistakeQuestionType.numerical =>

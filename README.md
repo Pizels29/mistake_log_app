@@ -51,29 +51,35 @@ flutter test
 flutter run
 ```
 
-The app runs without AI. The AI panels on the detail and dashboard screens show
-a short "AI is not connected" note until you set `AI_PROXY_URL`, and question
-generation reports that it is not configured when you try to generate.
+Once the Supabase project is configured and you are signed in, AI analysis,
+explanations, and question generation use the deployed Edge Function. The
+function URL is derived from the Supabase project URL unless overridden.
 
 ### Client configuration
 
-Pass compile-time values with `--dart-define`:
+The app is preconfigured with the Mistake Log project's URL and public
+publishable key, so users only create an account with their email and password.
+The publishable key is intended for client apps and is protected by row-level
+security; never ship a service-role or secret key. Maintainers can override the
+project values at build time:
 
 | Name | Required | Purpose |
 | --- | --- | --- |
-| `AI_PROXY_URL` | For AI | URL of your deployed AI proxy (or the local Supabase function URL) |
-| `AI_PROXY_TOKEN` | Optional | Sent as `Authorization: Bearer <token>`. With Supabase Edge Functions, use the public anon key so the gateway JWT check passes |
-| `AI_GENERATION_MODE` | No | `proxy` (default) or `mock`. `mock` creates placeholder questions for offline demos and tests |
-
-Example:
+| `SUPABASE_URL` | For Cloud & AI | Base URL of your Supabase project (`https://<project-ref>.supabase.co`) |
+| `SUPABASE_ANON_KEY` | For Cloud & AI | Public anon/publishable key used by the client |
+| `AI_PROXY_URL` | Optional | Defaults automatically to `$SUPABASE_URL/functions/v1/ai` when omitted |
+| `AI_PROXY_TOKEN` | Optional | Defaults to the signed-in user's JWT |
+| `AI_GENERATION_MODE` | No | `proxy` (default) or `mock` |
 
 ```bash
 flutter run \
-  --dart-define=AI_PROXY_URL=https://<project-ref>.supabase.co/functions/v1/ai \
-  --dart-define=AI_PROXY_TOKEN=<supabase-anon-key>
+  --dart-define=SUPABASE_URL=https://<project-ref>.supabase.co \
+  --dart-define=SUPABASE_ANON_KEY=<public-anon-or-publishable-key>
 ```
 
-See `.env.example` for all values. Keep real `.env` files out of git.
+After the first successful sign-in and sync, the app remains usable offline and
+syncs local changes when connectivity returns. Existing local data is merged
+into the account on its first sign-in.
 
 ## AI proxy setup (Supabase Edge Function)
 
@@ -84,7 +90,7 @@ response before returning it to the app.
 
    ```bash
    supabase link --project-ref <project-ref>
-   supabase db push
+   supabase db push --remote
    ```
 
    The migration in `supabase/migrations/` creates the tables, indexes, RLS
@@ -95,7 +101,7 @@ response before returning it to the app.
 2. Set server secrets (never add these to the app):
 
    ```bash
-   supabase secrets set GEMINI_API_KEY=<your-gemini-key> GEMINI_MODEL=gemini-2.5-flash
+   supabase secrets set GEMINI_API_KEY=<your-gemini-key> GEMINI_MODEL=gemini-3.5-flash
    ```
 
 3. Deploy the function with JWT verification on (the default):
@@ -104,8 +110,8 @@ response before returning it to the app.
    supabase functions deploy ai
    ```
 
-4. Build the app with `AI_PROXY_URL` pointing at the function and
-   `AI_PROXY_TOKEN` set to the public anon key.
+4. The app derives the Edge Function URL from its built-in Supabase project
+   settings and sends the signed-in user's session token.
 
 ### Request contract (`promptVersion: "v1"`)
 
@@ -180,19 +186,25 @@ the dashboard pre-fills a topic filter in the Practice tab.
 Mastery snapshots, due counts, weakest topics, and session queues are computed
 from attempts at read time.
 
-## Supabase sync status
+## Supabase Auth & Cloud Sync
 
-The SQL schema, RLS policies, storage rules, and Edge Function are complete and
-deployable, but the Flutter client does **not** sync to Supabase yet. There is no
-sign-in flow and no Supabase SDK in the app. Local Hive remains the source of
-truth. Nothing is silently mocked or half-synced.
+The app is preconfigured for the Mistake Log Supabase project. Users only need
+to create an account or sign in; the app requires a successful initial sync
+before opening the study screens:
 
-Next step for sync: add a Supabase client, auth screens, and a repository layer
-that maps the local Hive models to the tables in
-`supabase/migrations/20261217000000_initial_schema.sql`. The schema uses UUID
-primary keys and a normalized `attempts` table (`source` and `self_assessed`
-columns) plus `practice_sessions.question_ids`, while local Hive keeps string
-IDs (`m-…`, `gen-…`, `attempt-…`). The repository must map local IDs to UUIDs.
+- **Email & Password Authentication**: Sign in or create an account via Supabase Auth (`/auth/v1`), with automatic session persistence and refresh-token rotation.
+- Email confirmation links open the hosted `auth-verified` page, which confirms verification and tells users to return to the app to sign in.
+- **Bi-directional Sync**: Merges local Hive entities (`subjects`, `collections`, `mistakes`, `mistake_collections`, `mistake-images` private storage bucket, `questions`, `practice_sessions`, `attempts`, and `ai_analyses`) with Supabase Postgres using `client_id` mapping and debounced background sync on local edits.
+- Existing local data is merged on the first sign-in; after a successful sync,
+  Hive remains the offline cache and edits sync in the background.
+- Each installation is linked to its first account to prevent another account
+  from receiving its local cache. Sign back into that same account on the
+  device; switching accounts requires clearing that installation's app data.
+- When both this device and the cloud changed the same record, the latest
+  `updated_at` wins; attempts remain append-only history.
+- Every device uses the same built-in project settings. The deployed AI Edge
+  Function uses the signed-in user's session token; the Gemini key stays in
+  Supabase Edge Function secrets.
 
 ## Testing
 
@@ -210,11 +222,11 @@ self-check, early finish, summary, retry, saved attempts and sessions).
 
 ## Known limits
 
-- Supabase auth and sync are not wired into the app (see above).
-- Real AI responses were not tested against a live Gemini key or a deployed
-  proxy. The client and parser were tested with mocks only. The Edge Function
-  and SQL migration were not run here (no Deno, Supabase CLI, or project
-  credentials were available).
+- The Supabase SQL migrations must be applied to the project before the first
+  sign-in. Live sync and AI still depend on the project's network and Supabase
+  configuration.
+- Real AI responses were not tested against a live Gemini key. The client and
+  parser were tested with mocks.
 - Clipboard paste handles text. Pasting an image from the clipboard is not
   supported; use the gallery or camera picker for photos.
 - The home-screen widget only refreshes on Android and iOS.

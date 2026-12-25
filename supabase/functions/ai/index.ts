@@ -318,13 +318,47 @@ function extractText(payload: unknown): string | null {
   return text.length > 0 ? text : null;
 }
 
-async function callGemini(
+function cleanEnvValue(value: string | undefined): string {
+  if (!value) return "";
+  let trimmed = value.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    trimmed = trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function redactSecrets(text: string): string {
+  return text.replace(/AIza[0-9A-Za-z_-]{20,}/g, "[REDACTED_KEY]");
+}
+
+interface GeminiResult {
+  data: unknown;
+  model: string;
+}
+
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash";
+
+async function callGeminiSingle(
   spec: PromptSpec,
   apiKey: string,
   model: string,
-): Promise<unknown> {
+  includeThinkingDisable = !model.includes("lite"),
+): Promise<
+  | { ok: true; data: unknown }
+  | { ok: false; retryNextModel: boolean; status: number; message: string }
+> {
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const generationConfig: Record<string, unknown> = {
+    temperature: spec.temperature,
+    maxOutputTokens: Math.max(spec.maxOutputTokens, 4096),
+    responseMimeType: "application/json",
+    ...(includeThinkingDisable ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+  };
+
   let response: Response;
   try {
     response = await fetch(url, {
@@ -336,61 +370,168 @@ async function callGemini(
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: spec.system }] },
         contents: [{ role: "user", parts: [{ text: spec.user }] }],
-        generationConfig: {
-          temperature: spec.temperature,
-          maxOutputTokens: spec.maxOutputTokens,
-          responseMimeType: "application/json",
-        },
+        generationConfig,
       }),
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(35_000),
     });
   } catch (err) {
     if (
       err instanceof DOMException &&
       (err.name === "TimeoutError" || err.name === "AbortError")
     ) {
-      throw new UpstreamError(
-        504,
-        "The AI provider timed out. Please try again.",
-      );
+      return {
+        ok: false,
+        retryNextModel: false,
+        status: 504,
+        message: "The AI provider timed out. Please try again.",
+      };
     }
-    throw new UpstreamError(
-      502,
-      "Could not reach the AI provider. Please try again.",
-    );
+    return {
+      ok: false,
+      retryNextModel: false,
+      status: 502,
+      message: "Could not reach the AI provider. Please try again.",
+    };
   }
 
   if (response.status === 429) {
-    throw new UpstreamError(
-      429,
-      "The AI service is busy. Wait a moment and try again.",
-    );
+    return {
+      ok: false,
+      retryNextModel: true,
+      status: 429,
+      message:
+        "The AI service is busy (quota or rate limit reached). Wait a moment and try again.",
+    };
   }
+
   if (!response.ok) {
-    throw new UpstreamError(502, "The AI provider returned an error.");
+    let upstreamReason = "";
+    let upstreamCode = "";
+    try {
+      const errBody = await response.json();
+      if (isRecord(errBody) && isRecord(errBody.error)) {
+        if (typeof errBody.error.status === "string") {
+          upstreamCode = errBody.error.status;
+        }
+        if (typeof errBody.error.message === "string") {
+          upstreamReason = redactSecrets(errBody.error.message.trim());
+        }
+      }
+    } catch {
+      // Ignore unparseable error body
+    }
+    console.error("Gemini upstream error", {
+      model,
+      includeThinkingDisable,
+      httpStatus: response.status,
+      upstreamCode,
+      upstreamReason,
+    });
+
+    if (includeThinkingDisable && response.status === 400) {
+      return callGeminiSingle(spec, apiKey, model, false);
+    }
+
+    if (
+      response.status === 404 ||
+      upstreamCode === "NOT_FOUND" ||
+      upstreamReason.toLowerCase().includes("not found") ||
+      upstreamReason.toLowerCase().includes("no longer available") ||
+      upstreamReason.toLowerCase().includes("deprecated")
+    ) {
+      return {
+        ok: false,
+        retryNextModel: true,
+        status: 502,
+        message: `Model "${model}" is unavailable (${upstreamReason || "not found"}).`,
+      };
+    }
+
+    if (
+      upstreamReason.toLowerCase().includes("api key not valid") ||
+      upstreamReason.toLowerCase().includes("api_key_invalid")
+    ) {
+      return {
+        ok: false,
+        retryNextModel: false,
+        status: 503,
+        message:
+          "The server GEMINI_API_KEY was rejected by Google Gemini. Update it with `supabase secrets set GEMINI_API_KEY=...`.",
+      };
+    }
+
+    return {
+      ok: false,
+      retryNextModel: response.status === 400 || response.status >= 500,
+      status: 502,
+      message: upstreamReason
+        ? `The AI provider returned an error (${response.status}): ${upstreamReason}`
+        : `The AI provider returned HTTP ${response.status}.`,
+    };
   }
 
   let payload: unknown;
   try {
     payload = await response.json();
   } catch {
-    throw new UpstreamError(
-      502,
-      "The AI provider returned an unreadable response.",
-    );
+    return {
+      ok: false,
+      retryNextModel: false,
+      status: 502,
+      message: "The AI provider returned an unreadable response.",
+    };
   }
   const text = extractText(payload);
   if (!text) {
-    throw new UpstreamError(
-      502,
-      "The AI provider returned no answer. It may have blocked the request.",
-    );
+    return {
+      ok: false,
+      retryNextModel: false,
+      status: 502,
+      message:
+        "The AI provider returned no answer. It may have blocked the request.",
+    };
   }
   try {
-    return JSON.parse(stripFences(text));
+    return { ok: true, data: JSON.parse(stripFences(text)) };
   } catch {
-    throw new UpstreamError(502, "The AI returned invalid JSON. Please retry.");
+    return {
+      ok: false,
+      retryNextModel: false,
+      status: 502,
+      message: "The AI returned invalid JSON. Please retry.",
+    };
   }
+}
+
+async function callGemini(
+  spec: PromptSpec,
+  apiKey: string,
+  configuredModel: string,
+): Promise<GeminiResult> {
+  const candidates = Array.from(
+    new Set([
+      configuredModel,
+      DEFAULT_GEMINI_MODEL,
+      "gemini-3.5-flash-lite",
+      "gemini-flash-lite-latest",
+      "gemini-flash-latest",
+    ]),
+  );
+
+  let lastStatus = 502;
+  let lastMessage = "The AI provider returned an error.";
+  for (const candidate of candidates) {
+    const result = await callGeminiSingle(spec, apiKey, candidate);
+    if (result.ok) {
+      return { data: result.data, model: candidate };
+    }
+    lastStatus = result.status;
+    lastMessage = result.message;
+    if (!result.retryNextModel) {
+      break;
+    }
+  }
+  throw new UpstreamError(lastStatus, lastMessage);
 }
 
 // ---------------------------------------------------------------------------
@@ -401,7 +542,7 @@ async function handleAction(
   action: string,
   body: Json,
   apiKey: string,
-  model: string,
+  configuredModel: string,
 ): Promise<Response> {
   const context = body.context;
   if (!isRecord(context)) {
@@ -412,8 +553,12 @@ async function handleAction(
   }
 
   if (action === "analyze_mistake") {
-    const raw = await callGemini(analyzePrompt(context), apiKey, model);
-    const analysis = validateAnalysis(raw);
+    const { data, model } = await callGemini(
+      analyzePrompt(context),
+      apiKey,
+      configuredModel,
+    );
+    const analysis = validateAnalysis(data);
     if (!analysis) {
       return error(502, "The AI returned an invalid analysis. Please retry.");
     }
@@ -425,8 +570,12 @@ async function handleAction(
     if (!EXPLANATION_STYLES.has(style)) {
       return error(400, "Unknown explanation style.");
     }
-    const raw = await callGemini(explainPrompt(style, context), apiKey, model);
-    const explanation = validateExplanation(raw);
+    const { data, model } = await callGemini(
+      explainPrompt(style, context),
+      apiKey,
+      configuredModel,
+    );
+    const explanation = validateExplanation(data);
     if (!explanation) {
       return error(502, "The AI returned an invalid explanation. Please retry.");
     }
@@ -434,8 +583,12 @@ async function handleAction(
   }
 
   if (action === "detect_weaknesses") {
-    const raw = await callGemini(weaknessPrompt(context), apiKey, model);
-    const report = validateWeaknessReport(raw);
+    const { data, model } = await callGemini(
+      weaknessPrompt(context),
+      apiKey,
+      configuredModel,
+    );
+    const report = validateWeaknessReport(data);
     if (!report) {
       return error(
         502,
@@ -451,7 +604,7 @@ async function handleAction(
 async function handleGeneration(
   body: Json,
   apiKey: string,
-  model: string,
+  configuredModel: string,
 ): Promise<Response> {
   const subject = body.subject;
   const classId = body.classId;
@@ -516,8 +669,12 @@ async function handleGeneration(
       : {}),
   };
 
-  const raw = await callGemini(generationPrompt(input), apiKey, model);
-  const questions = validateGeneration(raw, input);
+  const { data, model } = await callGemini(
+    generationPrompt(input),
+    apiKey,
+    configuredModel,
+  );
+  const questions = validateGeneration(data, input);
   if (!questions) {
     return error(
       502,
@@ -536,14 +693,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   try {
-    const apiKey = Deno.env.get("GEMINI_API_KEY")?.trim();
+    const apiKey = cleanEnvValue(Deno.env.get("GEMINI_API_KEY"));
     if (!apiKey) {
       return error(
         503,
         "The AI service is not configured on the server.",
       );
     }
-    const model = Deno.env.get("GEMINI_MODEL")?.trim() || "gemini-2.5-flash";
+    const model =
+      cleanEnvValue(Deno.env.get("GEMINI_MODEL")) || DEFAULT_GEMINI_MODEL;
 
     const declaredLength = Number(req.headers.get("content-length") ?? "0");
     if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_CHARS) {

@@ -12,6 +12,11 @@ class AiAnalysisStore {
 
   ValueListenable<Box<Map>> get changes => _changes;
 
+  Map<String, MistakeAnalysis> get all => {
+    for (final entry in _box.toMap().entries)
+      entry.key.toString(): MistakeAnalysis.fromMap(entry.value),
+  };
+
   MistakeAnalysis? analysisFor(String mistakeId) {
     final raw = _box.get(mistakeId);
     if (raw == null) return null;

@@ -14,7 +14,8 @@ enum MistakeDifficulty {
   static MistakeDifficulty? fromName(dynamic value) {
     if (value is! String) return null;
     for (final entry in values) {
-      if (entry.name == value || entry.label.toLowerCase() == value.toLowerCase()) {
+      if (entry.name == value ||
+          entry.label.toLowerCase() == value.toLowerCase()) {
         return entry;
       }
     }
@@ -36,7 +37,8 @@ enum MistakePriority {
   static MistakePriority fromName(dynamic value) {
     if (value is String) {
       for (final entry in values) {
-        if (entry.name == value || entry.label.toLowerCase() == value.toLowerCase()) {
+        if (entry.name == value ||
+            entry.label.toLowerCase() == value.toLowerCase()) {
           return entry;
         }
       }
@@ -79,6 +81,7 @@ class Mistake {
     required this.description,
     required this.createdAt,
     required this.reviewed,
+    this.updatedAt,
     this.reviewedAt,
     this.photoBytes,
     this.tags = const [],
@@ -107,6 +110,7 @@ class Mistake {
   /// the original Hive schema.
   final String description;
   final DateTime createdAt;
+  final DateTime? updatedAt;
 
   /// Legacy seven-day archive flag. A reviewed mistake returns automatically.
   final bool reviewed;
@@ -131,8 +135,9 @@ class Mistake {
   final double? numericalTolerance;
   final List<String> collectionIds;
 
-  String get displayPrompt =>
-      description.trim().isNotEmpty ? description.trim() : 'Question from image';
+  String get displayPrompt => description.trim().isNotEmpty
+      ? description.trim()
+      : 'Question from image';
 
   String get displayTopic => topic.trim().isEmpty ? 'General' : topic.trim();
 
@@ -142,6 +147,7 @@ class Mistake {
     description: description,
     createdAt: createdAt,
     reviewed: value,
+    updatedAt: updatedAt,
     reviewedAt: value ? at : null,
     photoBytes: photoBytes,
     tags: tags,
@@ -169,6 +175,7 @@ class Mistake {
     description: description,
     createdAt: createdAt,
     reviewed: reviewed,
+    updatedAt: updatedAt,
     reviewedAt: reviewedAt,
     photoBytes: photoBytes,
     tags: tags,
@@ -190,11 +197,40 @@ class Mistake {
     collectionIds: List.unmodifiable(ids.toSet()),
   );
 
+  Mistake withUpdatedAt(DateTime value) => Mistake(
+    id: id,
+    classId: classId,
+    description: description,
+    createdAt: createdAt,
+    reviewed: reviewed,
+    updatedAt: value,
+    reviewedAt: reviewedAt,
+    photoBytes: photoBytes,
+    tags: tags,
+    topic: topic,
+    difficulty: difficulty,
+    priority: priority,
+    questionType: questionType,
+    answerOptions: answerOptions,
+    correctOptionIndexes: correctOptionIndexes,
+    acceptedAnswers: acceptedAnswers,
+    modelAnswer: modelAnswer,
+    explanation: explanation,
+    originalAnswer: originalAnswer,
+    whyWrong: whyWrong,
+    notes: notes,
+    source: source,
+    numericalAnswer: numericalAnswer,
+    numericalTolerance: numericalTolerance,
+    collectionIds: collectionIds,
+  );
+
   Map<String, Object?> toMap() => {
     'id': id,
     'classId': classId,
     'description': description,
     'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt?.toIso8601String(),
     'reviewed': reviewed,
     'reviewedAt': reviewedAt?.toIso8601String(),
     'photoBytes': photoBytes,
@@ -218,7 +254,8 @@ class Mistake {
   };
 
   factory Mistake.fromMap(Map<dynamic, dynamic> map) {
-    final classId = map['classId'] as String? ?? map['subject'] as String? ?? 'unassigned';
+    final classId =
+        map['classId'] as String? ?? map['subject'] as String? ?? 'unassigned';
     final storedPhoto = map['photoBytes'];
     final storedTags = map['tags'];
     final storedOptions = map['answerOptions'];
@@ -235,6 +272,9 @@ class Mistake {
       classId: classId,
       description: map['description'] as String? ?? '',
       createdAt: DateTime.parse(map['createdAt'] as String),
+      updatedAt: map['updatedAt'] is String
+          ? DateTime.tryParse(map['updatedAt'] as String)
+          : null,
       reviewed: reviewed,
       reviewedAt: reviewedAt,
       photoBytes: storedPhoto == null
@@ -252,7 +292,11 @@ class Mistake {
           : List<String>.from(storedOptions as List),
       correctOptionIndexes: storedIndexes == null
           ? const []
-          : List<int>.from((storedIndexes as List).whereType<num>().map((value) => value.toInt())),
+          : List<int>.from(
+              (storedIndexes as List).whereType<num>().map(
+                (value) => value.toInt(),
+              ),
+            ),
       acceptedAnswers: storedAnswers == null
           ? const []
           : List<String>.from(storedAnswers as List),

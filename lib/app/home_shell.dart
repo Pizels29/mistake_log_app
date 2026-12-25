@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../data/mistake_store.dart';
 import '../domain/practice_queue.dart';
+import '../features/cloud/cloud_account_sheet.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/library/library_screen.dart';
 import '../features/library/mistake_detail_screen.dart';
 import '../features/library/mistake_editor_screen.dart';
 import '../features/practice/practice_screen.dart';
 import '../models/mistake.dart';
+import '../services/supabase_sync_service.dart';
 import 'app_scope.dart';
 import 'app_theme.dart';
 import 'widgets.dart';
@@ -108,6 +110,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (mounted) await _afterDataChanged();
   }
 
+  Future<void> _openCloudSheet(SupabaseSyncService syncService) =>
+      showCloudAccountSheet(context, syncService: syncService);
+
   void _startPractice(PracticeMode mode, {String? subjectId, String? topic}) {
     setState(() {
       _index = 2;
@@ -132,20 +137,20 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final colors = AppColors.of(context);
     final width = MediaQuery.sizeOf(context).width;
     final wide = width >= 840;
-    final compactAction = width < 430;
+    final compactAction = width < 460;
+    final syncService = _services.supabaseSync;
 
     final addButton = compactAction
         ? IconButton.filled(
             key: const ValueKey('add-mistake-button'),
             tooltip: 'Add mistake',
             onPressed: _openAddMistake,
-            icon: const Icon(Icons.add_rounded, size: 20),
+            icon: const Icon(Icons.add_rounded, size: 18),
           )
-        : FilledButton.icon(
+        : FilledButton(
             key: const ValueKey('add-mistake-button'),
             onPressed: _openAddMistake,
-            icon: const Icon(Icons.add_rounded, size: 18),
-            label: const Text('Add mistake'),
+            child: const Text('Add mistake'),
           );
 
     final pages = [
@@ -167,34 +172,26 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 20,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                color: colors.accent,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(
-                Icons.auto_stories_rounded,
-                size: 15,
-                color: colors.onAccent,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(
-                'Mistake Log',
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleLarge
-                    ?.copyWith(fontSize: 16, letterSpacing: -0.3),
-              ),
-            ),
-          ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, color: colors.border),
+        ),
+        title: Text(
+          'Mistake Log',
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.35,
+          ),
         ),
         actions: [
+          if (syncService != null)
+            _CloudStatusButton(
+              syncService: syncService,
+              compact: compactAction,
+              onPressed: () => _openCloudSheet(syncService),
+            ),
           ValueListenableBuilder<ThemeMode>(
             valueListenable: _services.themeMode,
             builder: (context, mode, _) {
@@ -211,13 +208,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   isLight
                       ? Icons.dark_mode_outlined
                       : Icons.light_mode_outlined,
-                  size: 20,
+                  size: 18,
                 ),
               );
             },
           ),
           Padding(
-            padding: const EdgeInsets.only(left: 2, right: 14),
+            padding: const EdgeInsets.only(left: 4, right: 16),
             child: addButton,
           ),
         ],
@@ -231,18 +228,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                       setState(() => _index = value),
                   destinations: const [
                     NavigationRailDestination(
-                      icon: Icon(Icons.space_dashboard_outlined),
-                      selectedIcon: Icon(Icons.space_dashboard_rounded),
+                      icon: Icon(Icons.grid_view_outlined),
+                      selectedIcon: Icon(Icons.grid_view_rounded),
                       label: Text('Dashboard'),
                     ),
                     NavigationRailDestination(
-                      icon: Icon(Icons.library_books_outlined),
-                      selectedIcon: Icon(Icons.library_books_rounded),
+                      icon: Icon(Icons.layers_outlined),
+                      selectedIcon: Icon(Icons.layers_rounded),
                       label: Text('Library'),
                     ),
                     NavigationRailDestination(
-                      icon: Icon(Icons.school_outlined),
-                      selectedIcon: Icon(Icons.school_rounded),
+                      icon: Icon(Icons.check_circle_outline_rounded),
+                      selectedIcon: Icon(Icons.check_circle_rounded),
                       label: Text('Practice'),
                     ),
                   ],
@@ -256,27 +253,127 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           : IndexedStack(index: _index, children: pages),
       bottomNavigationBar: wide
           ? null
-          : NavigationBar(
-              selectedIndex: _index,
-              onDestinationSelected: (value) => setState(() => _index = value),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.space_dashboard_outlined),
-                  selectedIcon: Icon(Icons.space_dashboard_rounded),
-                  label: 'Dashboard',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.library_books_outlined),
-                  selectedIcon: Icon(Icons.library_books_rounded),
-                  label: 'Library',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.school_outlined),
-                  selectedIcon: Icon(Icons.school_rounded),
-                  label: 'Practice',
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: colors.border)),
+              ),
+              child: NavigationBar(
+                selectedIndex: _index,
+                onDestinationSelected: (value) =>
+                    setState(() => _index = value),
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.grid_view_outlined),
+                    selectedIcon: Icon(Icons.grid_view_rounded),
+                    label: 'Dashboard',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.layers_outlined),
+                    selectedIcon: Icon(Icons.layers_rounded),
+                    label: 'Library',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.check_circle_outline_rounded),
+                    selectedIcon: Icon(Icons.check_circle_rounded),
+                    label: 'Practice',
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+class _CloudStatusButton extends StatelessWidget {
+  const _CloudStatusButton({
+    required this.syncService,
+    required this.compact,
+    required this.onPressed,
+  });
+
+  final SupabaseSyncService syncService;
+  final bool compact;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return AnimatedBuilder(
+      animation: syncService,
+      builder: (context, _) {
+        final dotColor = syncService.lastError != null
+            ? colors.danger
+            : syncService.isAuthenticated
+            ? colors.success
+            : syncService.isSupabaseConfigured
+            ? colors.textMuted
+            : colors.borderStrong;
+        final label = syncService.isSyncing
+            ? 'Syncing'
+            : syncService.isAuthenticated
+            ? 'Synced'
+            : 'Cloud';
+
+        if (compact) {
+          return IconButton(
+            key: const ValueKey('cloud-sync-button'),
+            tooltip: 'Cloud & AI ($label)',
+            onPressed: onPressed,
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.cloud_outlined, size: 19),
+                Positioned(
+                  right: -1,
+                  top: -1,
+                  child: Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: dotColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
                 ),
               ],
             ),
+          );
+        }
+
+        return Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: TextButton(
+            key: const ValueKey('cloud-sync-button'),
+            onPressed: onPressed,
+            style: TextButton.styleFrom(
+              foregroundColor: colors.textMuted,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: colors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

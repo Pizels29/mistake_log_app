@@ -8,6 +8,7 @@ class PracticeSession {
     required this.answeredCount,
     required this.correctCount,
     this.subjectId,
+    this.updatedAt,
   });
 
   final String id;
@@ -18,6 +19,7 @@ class PracticeSession {
   final List<String> questionIds;
   final int answeredCount;
   final int correctCount;
+  final DateTime? updatedAt;
 
   Map<String, Object?> toMap() => {
     'id': id,
@@ -28,6 +30,7 @@ class PracticeSession {
     'questionIds': questionIds,
     'answeredCount': answeredCount,
     'correctCount': correctCount,
+    'updatedAt': updatedAt?.toIso8601String(),
   };
 
   factory PracticeSession.fromMap(Map<dynamic, dynamic> map) => PracticeSession(
@@ -39,5 +42,8 @@ class PracticeSession {
     questionIds: List<String>.from(map['questionIds'] as List? ?? const []),
     answeredCount: (map['answeredCount'] as num?)?.toInt() ?? 0,
     correctCount: (map['correctCount'] as num?)?.toInt() ?? 0,
+    updatedAt: map['updatedAt'] is String
+        ? DateTime.tryParse(map['updatedAt'] as String)
+        : null,
   );
 }

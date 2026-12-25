@@ -87,11 +87,15 @@ void main() {
       final service = ProxyAiService(
         endpoint: endpoint,
         authorization: 'anon-key',
+        authorizationAsyncProvider: () async => 'fresh-session-token',
         now: () => now,
         client: MockClient((request) async {
           calls++;
           expect(request.method, 'POST');
-          expect(_header(request, 'authorization'), 'Bearer anon-key');
+          expect(
+            _header(request, 'authorization'),
+            'Bearer fresh-session-token',
+          );
           expect(
             _header(request, 'content-type'),
             contains('application/json'),

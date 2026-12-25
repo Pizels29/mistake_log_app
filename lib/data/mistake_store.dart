@@ -18,8 +18,8 @@ class MistakeStore {
   late final ValueListenable<Box<Map>> _changes = _box.listenable();
   late final ValueListenable<Box<Map>> _classesChanges = _classesBox
       .listenable();
-  late final ValueListenable<Box<Map>>? _collectionsChanges =
-      collectionsBox?.listenable();
+  late final ValueListenable<Box<Map>>? _collectionsChanges = collectionsBox
+      ?.listenable();
 
   ValueListenable<Box<Map>> get changes => _changes;
   ValueListenable<Box<Map>> get classesChanges => _classesChanges;
@@ -117,10 +117,11 @@ class MistakeStore {
       _box.values.map(Mistake.fromMap).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-  String classNameFor(String id) => classes
-      .where((entry) => entry.id == id)
-      .map((entry) => entry.name)
-      .firstOrNull ??
+  String classNameFor(String id) =>
+      classes
+          .where((entry) => entry.id == id)
+          .map((entry) => entry.name)
+          .firstOrNull ??
       'Unassigned';
 
   List<String> get allTags {
@@ -131,7 +132,8 @@ class MistakeStore {
         if (trimmed.isNotEmpty) tags.add(trimmed);
       }
     }
-    return tags.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return tags.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   }
 
   List<String> topicsFor(String classId) {
@@ -144,9 +146,15 @@ class MistakeStore {
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   }
 
-  Future<void> add(Mistake mistake) => _box.put(mistake.id, mistake.toMap());
+  Future<void> add(Mistake mistake) {
+    final updated = mistake.withUpdatedAt(DateTime.now());
+    return _box.put(updated.id, updated.toMap());
+  }
 
   Future<void> save(Mistake mistake) => add(mistake);
+
+  Future<void> saveFromCloud(Mistake mistake) =>
+      _box.put(mistake.id, mistake.toMap());
 
   Future<void> setReviewed(
     Mistake mistake,
@@ -155,7 +163,10 @@ class MistakeStore {
   }) async {
     final map = Map<String, Object?>.from(mistake.toMap());
     map['reviewed'] = reviewed;
-    map['reviewedAt'] = reviewed ? (now ?? DateTime.now()).toIso8601String() : null;
+    map['reviewedAt'] = reviewed
+        ? (now ?? DateTime.now()).toIso8601String()
+        : null;
+    map['updatedAt'] = (now ?? DateTime.now()).toIso8601String();
     await _box.put(mistake.id, map);
   }
 
@@ -169,6 +180,7 @@ class MistakeStore {
         final map = Map<String, Object?>.from(mistake.toMap());
         map['reviewed'] = false;
         map['reviewedAt'] = null;
+        map['updatedAt'] = currentTime.toIso8601String();
         await _box.put(mistake.id, map);
       }
     }
@@ -180,9 +192,16 @@ class MistakeStore {
     _validateClassName(mistakeClass.name);
     await _classesBox.put(
       mistakeClass.id,
-      MistakeClass(id: mistakeClass.id, name: mistakeClass.name.trim()).toMap(),
+      MistakeClass(
+        id: mistakeClass.id,
+        name: mistakeClass.name.trim(),
+        updatedAt: DateTime.now(),
+      ).toMap(),
     );
   }
+
+  Future<void> saveClassFromCloud(MistakeClass mistakeClass) =>
+      _classesBox.put(mistakeClass.id, mistakeClass.toMap());
 
   Future<void> renameClass(MistakeClass mistakeClass, String name) async {
     if (mistakeClass.id == unassignedClassId) {
@@ -191,7 +210,11 @@ class MistakeStore {
     _validateClassName(name, excludingId: mistakeClass.id);
     await _classesBox.put(
       mistakeClass.id,
-      MistakeClass(id: mistakeClass.id, name: name.trim()).toMap(),
+      MistakeClass(
+        id: mistakeClass.id,
+        name: name.trim(),
+        updatedAt: DateTime.now(),
+      ).toMap(),
     );
   }
 
@@ -204,6 +227,7 @@ class MistakeStore {
     )) {
       final map = Map<String, Object?>.from(mistake.toMap());
       map['classId'] = unassignedClassId;
+      map['updatedAt'] = DateTime.now().toIso8601String();
       await _box.put(mistake.id, map);
     }
     await _classesBox.delete(mistakeClass.id);
@@ -224,6 +248,7 @@ class MistakeStore {
       id: newId('collection'),
       name: trimmed,
       createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
     );
     await box.put(collection.id, collection.toMap());
     return collection;
@@ -237,27 +262,37 @@ class MistakeStore {
     if (existing == null) throw StateError('That collection no longer exists.');
     await box.put(
       id,
-      MistakeCollection(id: id, name: trimmed, createdAt: existing.createdAt).toMap(),
+      MistakeCollection(
+        id: id,
+        name: trimmed,
+        createdAt: existing.createdAt,
+        updatedAt: DateTime.now(),
+      ).toMap(),
     );
   }
 
+  Future<void> saveCollectionFromCloud(MistakeCollection collection) =>
+      _requireCollectionsBox().put(collection.id, collection.toMap());
+
   Future<void> deleteCollection(String id) async {
     final box = _requireCollectionsBox();
-    for (final mistake in all.where((entry) => entry.collectionIds.contains(id))) {
+    for (final mistake in all.where(
+      (entry) => entry.collectionIds.contains(id),
+    )) {
       final next = mistake.collectionIds.where((entry) => entry != id).toList();
-      await _box.put(mistake.id, mistake.withCollectionIds(next).toMap());
+      await add(mistake.withCollectionIds(next));
     }
     await box.delete(id);
   }
 
-  Future<void> setMistakeCollections(Mistake mistake, Iterable<String> ids) async {
+  Future<void> setMistakeCollections(
+    Mistake mistake,
+    Iterable<String> ids,
+  ) async {
     final box = _requireCollectionsBox();
     final validIds = box.keys.map((key) => key.toString()).toSet();
     final selected = ids.where(validIds.contains).toList();
-    await _box.put(
-      mistake.id,
-      mistake.withCollectionIds(selected).toMap(),
-    );
+    await add(mistake.withCollectionIds(selected));
   }
 
   Box<Map> _requireCollectionsBox() {

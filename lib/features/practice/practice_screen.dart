@@ -178,18 +178,17 @@ class _PracticeScreenState extends State<PracticeScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Review due questions, weak areas, or everything.',
+                              'Spaced repetition across your saved mistakes and generated drills.',
                               style: theme.textTheme.bodySmall,
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(width: 10),
-                      OutlinedButton.icon(
+                      OutlinedButton(
                         key: const ValueKey('practice-generate-button'),
                         onPressed: _openGeneration,
-                        icon: const Icon(Icons.auto_awesome_outlined, size: 17),
-                        label: const Text('Generate'),
+                        child: const Text('Generate'),
                       ),
                     ],
                   ),
@@ -275,7 +274,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                                 ),
                                 const SizedBox(height: 6),
                                 Wrap(
-                                  spacing: 7,
+                                  spacing: 6,
                                   runSpacing: 6,
                                   children: [
                                     for (final option in const [
@@ -330,7 +329,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                   ),
                   const SizedBox(height: 16),
                   SurfaceCard(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(18),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -338,13 +337,10 @@ class _PracticeScreenState extends State<PracticeScreen> {
                           title: 'Session preview',
                           subtitle: _mode.description,
                           trailing: totalForMode > 0
-                              ? Pill(
-                                  label: '$totalForMode available',
-                                  color: colors.accent,
-                                )
+                              ? Pill(label: '$totalForMode available')
                               : null,
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 14),
                         if (queue.isEmpty)
                           hasAnyItems
                               ? Column(
@@ -354,7 +350,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                                       _emptyQueueMessage(),
                                       style: theme.textTheme.bodySmall,
                                     ),
-                                    const SizedBox(height: 10),
+                                    const SizedBox(height: 12),
                                     Wrap(
                                       spacing: 8,
                                       runSpacing: 8,
@@ -397,44 +393,45 @@ class _PracticeScreenState extends State<PracticeScreen> {
                                   children: [
                                     Text(
                                       'Nothing to practice yet. Add a mistake to '
-                                      'the library or generate practice questions.',
+                                      'your library or generate a practice set.',
                                       style: theme.textTheme.bodySmall,
                                     ),
-                                    const SizedBox(height: 10),
-                                    OutlinedButton.icon(
+                                    const SizedBox(height: 12),
+                                    OutlinedButton(
                                       key: const ValueKey(
                                         'practice-empty-generate-button',
                                       ),
                                       onPressed: _openGeneration,
-                                      icon: const Icon(
-                                        Icons.auto_awesome_outlined,
-                                        size: 17,
-                                      ),
-                                      label: const Text('Generate questions'),
+                                      child: const Text('Generate questions'),
                                     ),
                                   ],
                                 )
                         else ...[
-                          for (var i = 0; i < queue.length && i < 6; i++)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: _QueueRow(
-                                number: i + 1,
-                                topic: queue[i].displayTopic,
-                                subjectName:
-                                    subjectNames[queue[i].subjectId] ??
-                                    'Unassigned',
-                                typeLabel: queue[i].isSelfAssessed
-                                    ? 'Self-check'
-                                    : queue[i].type.label,
-                                status:
-                                    snapshots[queue[i].id]?.status ??
-                                    MasteryStatus.fresh,
+                          for (var i = 0; i < queue.length && i < 6; i++) ...[
+                            if (i > 0)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                child: Divider(height: 1, color: colors.border),
                               ),
+                            _QueueRow(
+                              number: i + 1,
+                              topic: queue[i].displayTopic,
+                              subjectName:
+                                  subjectNames[queue[i].subjectId] ??
+                                  'Unassigned',
+                              typeLabel: queue[i].isSelfAssessed
+                                  ? 'Self-check'
+                                  : queue[i].type.label,
+                              status:
+                                  snapshots[queue[i].id]?.status ??
+                                  MasteryStatus.fresh,
                             ),
+                          ],
                           if (queue.length > 6)
                             Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.only(top: 10),
                               child: Text(
                                 '+ ${queue.length - 6} more in this session',
                                 style: theme.textTheme.bodySmall,
@@ -442,27 +439,22 @@ class _PracticeScreenState extends State<PracticeScreen> {
                             ),
                           if (totalForMode > queue.length)
                             Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.only(top: 8),
                               child: Text(
                                 'Top ${queue.length} of $totalForMode by review '
-                                'priority. Choose a larger session size to '
-                                'include more.',
+                                'priority.',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   fontSize: 11,
                                 ),
                               ),
                             ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 16),
                           SizedBox(
                             width: double.infinity,
-                            child: FilledButton.icon(
+                            child: FilledButton(
                               key: const ValueKey('start-session-button'),
                               onPressed: () => _startSession(queue),
-                              icon: const Icon(
-                                Icons.play_arrow_rounded,
-                                size: 19,
-                              ),
-                              label: Text('Start session (${queue.length})'),
+                              child: Text('Start session (${queue.length})'),
                             ),
                           ),
                         ],
@@ -472,34 +464,42 @@ class _PracticeScreenState extends State<PracticeScreen> {
                   if (sessions.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     SurfaceCard(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(18),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const SectionHeader(
                             title: 'Recent sessions',
-                            subtitle: 'Your last few practice rounds.',
+                            subtitle: 'Completed practice rounds.',
                           ),
-                          const SizedBox(height: 10),
-                          for (final session in sessions)
+                          const SizedBox(height: 12),
+                          for (var i = 0; i < sessions.length; i++) ...[
+                            if (i > 0)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                child: Divider(height: 1, color: colors.border),
+                              ),
                             _RecentSessionRow(
-                              session: session,
-                              modeLabel: _sessionModeLabel(session.mode),
+                              session: sessions[i],
+                              modeLabel: _sessionModeLabel(sessions[i].mode),
                             ),
+                          ],
                         ],
                       ),
                     ),
                   ],
                   const SizedBox(height: 16),
                   SurfaceCard(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(18),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         SectionHeader(
                           title: 'Question bank',
                           subtitle: questions.isEmpty
-                              ? 'Generated questions you save will appear here and join your practice queue.'
+                              ? 'Saved generated questions appear here and join your practice queue.'
                               : '${questions.length} generated '
                                     '${questions.length == 1 ? 'question' : 'questions'} saved.',
                           trailing: questions.isEmpty
@@ -559,58 +559,46 @@ class _ModeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final theme = Theme.of(context);
-    final icon = switch (mode) {
-      PracticeMode.due => Icons.event_repeat_rounded,
-      PracticeMode.weak => Icons.trending_down_rounded,
-      PracticeMode.all => Icons.layers_outlined,
-    };
     return SurfaceCard(
       key: ValueKey('practice-mode-${mode.name}'),
       onTap: onTap,
-      borderColor: selected ? colors.accent : null,
-      color: selected ? colors.accentSoft.withValues(alpha: 0.45) : null,
-      padding: const EdgeInsets.all(14),
+      borderColor: selected ? colors.borderStrong : colors.border,
+      color: selected ? colors.surfaceRaised : colors.surface,
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
+              Expanded(
+                child: Text(mode.label, style: theme.textTheme.titleSmall),
+              ),
               Container(
-                width: 32,
-                height: 32,
+                width: 8,
+                height: 8,
                 decoration: BoxDecoration(
-                  color: selected ? colors.accent : colors.surfaceRaised,
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Icon(
-                  icon,
-                  size: 17,
-                  color: selected ? colors.onAccent : colors.textMuted,
+                  shape: BoxShape.circle,
+                  color: selected ? colors.text : Colors.transparent,
+                  border: Border.all(
+                    color: selected ? colors.text : colors.borderStrong,
+                  ),
                 ),
               ),
-              const Spacer(),
-              if (selected)
-                Icon(
-                  Icons.check_circle_rounded,
-                  size: 18,
-                  color: colors.accent,
-                ),
             ],
           ),
-          const SizedBox(height: 10),
-          Text(mode.label, style: theme.textTheme.titleSmall),
-          const SizedBox(height: 3),
+          const SizedBox(height: 6),
           Text(
             mode.description,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           Text(
             '$count ${count == 1 ? 'question' : 'questions'}',
             style: theme.textTheme.labelMedium?.copyWith(
-              color: selected ? colors.accent : colors.textMuted,
+              color: selected ? colors.text : colors.textMuted,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -641,19 +629,23 @@ class _QueueRow extends StatelessWidget {
     return Row(
       children: [
         Container(
-          width: 24,
-          height: 24,
+          width: 22,
+          height: 22,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: colors.surfaceRaised,
-            borderRadius: BorderRadius.circular(7),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: colors.border),
           ),
           child: Text(
             '$number',
-            style: theme.textTheme.labelMedium?.copyWith(fontSize: 11),
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontSize: 10.5,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -699,30 +691,27 @@ class _RecentSessionRow extends StatelessWidget {
         : ratio >= 0.4
         ? colors.warning
         : colors.danger;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$modeLabel · ${formatRelativeDate(session.completedAt)}',
-                  style: theme.textTheme.titleSmall,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${session.correctCount} of ${session.answeredCount} correct'
-                  '${session.questionIds.length > session.answeredCount ? ' · ${session.questionIds.length - session.answeredCount} skipped' : ''}',
-                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
-                ),
-              ],
-            ),
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$modeLabel · ${formatRelativeDate(session.completedAt)}',
+                style: theme.textTheme.titleSmall,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '${session.correctCount} of ${session.answeredCount} correct'
+                '${session.questionIds.length > session.answeredCount ? ' · ${session.questionIds.length - session.answeredCount} skipped' : ''}',
+                style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
+              ),
+            ],
           ),
-          Pill(label: formatPercent(ratio), color: tint),
-        ],
-      ),
+        ),
+        Pill(label: formatPercent(ratio), color: tint),
+      ],
     );
   }
 }
@@ -763,13 +752,13 @@ class _QuestionBankSheet extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Center(
                 child: Container(
-                  width: 36,
+                  width: 32,
                   height: 4,
                   decoration: BoxDecoration(
                     color: colors.borderStrong,
@@ -777,14 +766,14 @@ class _QuestionBankSheet extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               Text('Question bank', style: theme.textTheme.titleLarge),
               const SizedBox(height: 3),
               Text(
                 'Generated questions can be practiced and removed here.',
                 style: theme.textTheme.bodySmall,
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Expanded(
                 child: ListenableBuilder(
                   listenable: store.questionsChanges,
@@ -792,7 +781,7 @@ class _QuestionBankSheet extends StatelessWidget {
                     final questions = store.questions;
                     if (questions.isEmpty) {
                       return const EmptyState(
-                        icon: Icons.inventory_2_outlined,
+                        icon: Icons.layers_outlined,
                         title: 'No generated questions',
                         message:
                             'Use Generate to create questions, then save them '
@@ -807,7 +796,7 @@ class _QuestionBankSheet extends StatelessWidget {
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: SurfaceCard(
-                            padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+                            padding: const EdgeInsets.fromLTRB(14, 11, 6, 11),
                             child: Row(
                               children: [
                                 Expanded(
@@ -840,7 +829,7 @@ class _QuestionBankSheet extends StatelessWidget {
                                   onPressed: () => _delete(context, question),
                                   icon: const Icon(
                                     Icons.delete_outline_rounded,
-                                    size: 19,
+                                    size: 18,
                                   ),
                                 ),
                               ],

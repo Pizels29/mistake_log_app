@@ -11,6 +11,7 @@ import '../domain/practice_queue.dart';
 import '../models/practice_item.dart';
 import '../services/ai_service.dart';
 import '../services/question_generation_service.dart';
+import '../services/supabase_sync_service.dart';
 
 /// A request from another screen to pre-fill the Practice tab.
 class PracticeRequest {
@@ -42,6 +43,7 @@ class AppServices {
     required this.analysisStore,
     required this.aiService,
     required this.questionGenerator,
+    this.supabaseSync,
     this.settingsBox,
     ThemeMode initialThemeMode = ThemeMode.dark,
   }) : themeMode = ValueNotifier<ThemeMode>(initialThemeMode);
@@ -51,6 +53,7 @@ class AppServices {
   final AiAnalysisStore analysisStore;
   final AiService aiService;
   final QuestionGenerator questionGenerator;
+  final SupabaseSyncService? supabaseSync;
   final Box? settingsBox;
   final ValueNotifier<ThemeMode> themeMode;
 
