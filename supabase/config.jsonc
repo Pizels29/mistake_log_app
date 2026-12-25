@@ -1,0 +1,23 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "mistake_log_app",
+
+  // Only the properties declared here are pushed by `supabase config push`;
+  // everything else on the hosted project is left unchanged.
+  "auth": {
+    "site_url": "https://wfxlnhojcdolmwijsjnh.supabase.co/functions/v1/auth-verified",
+    "additional_redirect_urls": [
+      "https://wfxlnhojcdolmwijsjnh.supabase.co/functions/v1/auth-verified"
+    ],
+    "email": {
+      "template": {
+        // Sends a 6-digit code (used by "Forgot password?" in the app) instead
+        // of a magic link, so no deep-link/redirect setup is needed.
+        "recovery": {
+          "subject": "Your Mistake Log password reset code",
+          "content_path": "./supabase/templates/recovery.html"
+        }
+      }
+    }
+  }
+}
