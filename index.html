@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0B0B0B">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Errata — Verify Email</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0B0B0B;
+      --surface: #141414;
+      --input-bg: #0E0E0E;
+      --border: #262626;
+      --border-focus: #525252;
+      --text: #F5F3EE;
+      --muted: #9A9892;
+      --accent: #C9352D;
+      --success: #34C759;
+      --warning: #E5A93C;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100%;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    main {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 36px 30px 32px;
+      text-align: center;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+    }
+
+    .brand {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .logo {
+      width: 60px;
+      height: 60px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+
+    .brand-name {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      margin-bottom: 16px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--success);
+      flex-shrink: 0;
+    }
+
+    .dot.is-error {
+      background: var(--accent);
+    }
+
+    .dot.is-info {
+      background: var(--warning);
+    }
+
+    h1 {
+      font-size: 23px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+      margin-bottom: 10px;
+    }
+
+    p {
+      font-size: 15px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    .detail {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(201, 53, 45, 0.35);
+      background: rgba(201, 53, 45, 0.08);
+      font-size: 13px;
+      color: #F2B5B2;
+      display: none;
+      word-break: break-word;
+      text-align: left;
+    }
+
+    .detail.visible {
+      display: block;
+    }
+
+    form {
+      display: none;
+      margin-top: 22px;
+      text-align: left;
+    }
+
+    form.visible {
+      display: block;
+    }
+
+    .field {
+      margin-bottom: 14px;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    input[type="password"] {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      color: var(--text);
+      font-size: 15px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    input[type="password"]:focus {
+      border-color: var(--border-focus);
+    }
+
+    button[type="submit"] {
+      width: 100%;
+      margin-top: 6px;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 10px;
+      background: var(--text);
+      color: var(--bg);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+
+    button[type="submit"]:hover {
+      opacity: 0.92;
+    }
+
+    button[type="submit"]:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .hint {
+      margin-top: 24px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand">
+      <svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-label="Errata logo">
+        <rect width="64" height="64" rx="14" fill="#0B0B0B"/>
+        <g transform="translate(13 13)">
+          <rect x="0" y="0" width="10.4" height="10.4" rx="2.4" fill="#F5F3EE"/>
+          <rect x="13.8" y="0" width="10.4" height="10.4" rx="2.4" fill="#F5F3EE"/>
+          <rect x="27.6" y="0" width="10.4" height="10.4" rx="2.4" fill="#F5F3EE"/>
+          <rect x="0" y="13.8" width="10.4" height="10.4" rx="2.4" fill="#F5F3EE"/>
+          <rect x="13.8" y="13.8" width="10.4" height="10.4" rx="2.4" fill="#F5F3EE"/>
+          <rect x="27.6" y="13.8" width="10.4" height="10.4" rx="2.4" fill="#C9352D"/>
+          <rect x="0" y="27.6" width="10.4" height="10.4" rx="2.4" fill="#F5F3EE"/>
+          <rect x="13.8" y="27.6" width="10.4" height="10.4" rx="2.4" fill="#F5F3EE"/>
+          <rect x="27.6" y="27.6" width="10.4" height="10.4" rx="2.4" fill="#F5F3EE"/>
+        </g>
+      </svg>
+      <span class="brand-name">Errata</span>
+    </div>
+
+    <div class="badge">
+      <span id="status-dot" class="dot" aria-hidden="true"></span>
+      <span id="status-label">Verified</span>
+    </div>
+
+    <h1 id="heading">Email verified</h1>
+    <p id="message">Your email is confirmed. You can now return to the Errata app and sign in.</p>
+    <p id="detail" class="detail" role="alert"></p>
+
+    <form id="reset-form" novalidate>
+      <div class="field">
+        <label for="new-password">New password</label>
+        <input
+          id="new-password"
+          name="new-password"
+          type="password"
+          minlength="6"
+          autocomplete="new-password"
+          placeholder="At least 6 characters"
+          required
+        />
+      </div>
+      <div class="field">
+        <label for="confirm-password">Confirm new password</label>
+        <input
+          id="confirm-password"
+          name="confirm-password"
+          type="password"
+          minlength="6"
+          autocomplete="new-password"
+          placeholder="Re-enter your password"
+          required
+        />
+      </div>
+      <button id="submit-btn" type="submit">Update password</button>
+    </form>
+
+    <p id="hint" class="hint">You may close this browser tab.</p>
+  </main>
+
+  <script>
+    (function () {
+      var SUPABASE_URL = "https://wfxlnhojcdolmwijsjnh.supabase.co";
+      var SUPABASE_ANON_KEY = "sb_publishable_8f_db2GW1oXR0KxiWp0H2w_euJOZ_z3";
+
+      var searchParams = new URLSearchParams(window.location.search);
+      var rawHash = window.location.hash ? window.location.hash.replace(/^#/, "") : "";
+      var hashParams = new URLSearchParams(rawHash);
+
+      function getParam(key) {
+        return searchParams.get(key) || hashParams.get(key) || "";
+      }
+
+      var error = getParam("error");
+      var errorCode = getParam("error_code");
+      var errorDescription = getParam("error_description");
+      var type = getParam("type").toLowerCase();
+      var accessToken = getParam("access_token");
+
+      // Scrub sensitive tokens/errors from the address bar immediately.
+      if (window.location.search || window.location.hash) {
+        try {
+          window.history.replaceState(null, "", window.location.pathname);
+        } catch (_) {
+          // Ignore history restrictions in embedded webviews.
+        }
+      }
+
+      var dot = document.getElementById("status-dot");
+      var label = document.getElementById("status-label");
+      var heading = document.getElementById("heading");
+      var message = document.getElementById("message");
+      var detail = document.getElementById("detail");
+      var form = document.getElementById("reset-form");
+      var passwordInput = document.getElementById("new-password");
+      var confirmInput = document.getElementById("confirm-password");
+      var submitBtn = document.getElementById("submit-btn");
+      var hint = document.getElementById("hint");
+
+      function showError(text) {
+        detail.textContent = text;
+        detail.className = "detail visible";
+      }
+
+      function clearError() {
+        detail.textContent = "";
+        detail.className = "detail";
+      }
+
+      if (error || errorCode || errorDescription) {
+        document.title = "Errata — Verification Issue";
+        dot.className = "dot is-error";
+        label.textContent = "Link invalid";
+        heading.textContent = "Link expired or invalid";
+        message.textContent =
+          "This link could not be completed. Open Errata and request a fresh email to try again.";
+        if (errorDescription) {
+          showError(errorDescription.replace(/\+/g, " "));
+        }
+        hint.textContent = "Return to the Errata app to request a new email.";
+        return;
+      }
+
+      if (type === "recovery") {
+        document.title = "Errata — Reset Password";
+        if (!accessToken) {
+          dot.className = "dot is-error";
+          label.textContent = "Link expired";
+          heading.textContent = "Reset link expired";
+          message.textContent =
+            "Open Errata, tap Forgot password?, and request a new password reset email.";
+          hint.textContent = "You may close this browser tab.";
+          return;
+        }
+
+        dot.className = "dot is-info";
+        label.textContent = "Password reset";
+        heading.textContent = "Choose a new password";
+        message.textContent = "Enter a new password for your Errata account.";
+        form.className = "visible";
+        hint.textContent = "After updating, return to Errata and sign in with your new password.";
+
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          clearError();
+
+          var pw = passwordInput.value;
+          var confirmPw = confirmInput.value;
+
+          if (pw.length < 6) {
+            showError("Password must be at least 6 characters.");
+            passwordInput.focus();
+            return;
+          }
+          if (pw !== confirmPw) {
+            showError("Passwords do not match.");
+            confirmInput.focus();
+            return;
+          }
+
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Updating…";
+
+          fetch(SUPABASE_URL + "/auth/v1/user", {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+              "apikey": SUPABASE_ANON_KEY,
+              "Authorization": "Bearer " + accessToken,
+            },
+            body: JSON.stringify({ password: pw }),
+          })
+            .then(function (res) {
+              return res
+                .json()
+                .catch(function () {
+                  return {};
+                })
+                .then(function (body) {
+                  if (!res.ok) {
+                    var msg =
+                      body.msg ||
+                      body.error_description ||
+                      body.message ||
+                      "Could not update your password. Request a new reset link and try again.";
+                    throw new Error(msg);
+                  }
+                });
+            })
+            .then(function () {
+              var tokenToRevoke = accessToken;
+              accessToken = "";
+              passwordInput.value = "";
+              confirmInput.value = "";
+
+              // Best-effort revocation of this temporary browser recovery session only.
+              fetch(SUPABASE_URL + "/auth/v1/logout?scope=local", {
+                method: "POST",
+                headers: {
+                  "apikey": SUPABASE_ANON_KEY,
+                  "Authorization": "Bearer " + tokenToRevoke,
+                },
+                keepalive: true,
+              }).catch(function () {});
+
+              form.className = "";
+              clearError();
+              dot.className = "dot";
+              label.textContent = "Password updated";
+              heading.textContent = "Password updated";
+              message.textContent =
+                "Your password has been changed. Return to the Errata app and sign in with your new password.";
+              hint.textContent = "You may close this browser tab.";
+            })
+            .catch(function (err) {
+              showError(err && err.message ? err.message : "Could not update your password.");
+              submitBtn.disabled = false;
+              submitBtn.textContent = "Update password";
+            });
+        });
+        return;
+      }
+
+      document.title = "Errata — Verify Email";
+    })();
+  </script>
+</body>
+</html>
